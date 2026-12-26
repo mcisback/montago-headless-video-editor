@@ -15,13 +15,15 @@ HOW IT WORKS
 
 WORKFLOW
 1. Look at the sources: montago media inspect FILE --json
+   and view montago media contact-sheet FILE --output sheet.jpg
 2. In a working folder, create a project that matches the main footage:
     montago project init myvideo --resolution 1920x1080 --fps 30
 3. Import media: montago media import a.mp4 b.mp4 music.wav
 4. Write the edits to edit.json and apply them together, all or nothing:
     montago transaction apply edit.json
-5. Check: montago timeline inspect
-   Then export a few frames and look at them:
+5. Check: montago render check
+   Correct what it finds. Then look at the result:
+    montago timeline contact-sheet --shots --output review.jpg
     montago render frame --at 3s --output check.png
 6. Render: montago render --output final.mp4
 7. Tell me the output path, its length, and any warnings.
@@ -52,14 +54,18 @@ RULES
 - Trimming the start of a clip leaves a gap unless you set ripple.
 - Transitions need spare footage beyond the cut on both clips, so trim first.
 - Later video tracks are on top: put titles and logos on a higher track.
-- Add captions last. They do not move when clips are moved.
+- Add captions last. They follow the timeline remove-... commands, but no other edit.
 
 RECIPES
-- Remove silence: montago media analyze talk.mp4 --kinds silence --json gives silent
-  ranges in frames. In one transaction, add a clip for each part between them, without
-  "at" so that they line up, with audioTrack set. Keep about 5 frames around speech.
-- Captions: montago caption import subs.srt --language en
-  There is no transcription. Ask me for subtitles or a transcript; never invent speech.
+- Remove silence: place the recording, then montago timeline remove-silence --dry-run
+  lists the cuts; run it again without --dry-run. Do this before adding music.
+- Edit by words: montago media transcribe talk.mp4 (local, needs Whisper), then
+  montago timeline transcript --words
+  montago timeline remove-words um uh --all
+  montago timeline remove-ranges 12s-15.5s
+- Captions: montago caption from-speech after transcribing, or
+  montago caption import subs.srt --language en
+  If transcription is not available, ask me for subtitles; never invent speech.
 - Vertical video: use a 1080x1920 project and add a transform effect with
   {"fit": "cover"} to the footage. Change x to keep the subject in frame.
 - Slow zoom: keyframes on scale, 1 at 0 and 1.15 at the end of the clip.
@@ -67,6 +73,7 @@ RECIPES
   montago render scope --at 3s --json reports lost shadows and highlights.
 
 SAFETY
+- Do large renders one after another, not at once: each can take a few GB of memory.
 - Add --json to any command for structured output. If it fails, read the error's hint.
 - Never overwrite a file with --overwrite unless you made it or I agreed.
 - If montago says something is unsupported, tell me. Do not fake it.

@@ -1,6 +1,6 @@
 ---
 name: montago
-description: Edit and render video from the command line with Montago, a headless non-linear editor. Use when asked to cut, trim, join, or assemble video or audio files; remove silence; add transitions, titles, captions or subtitles, watermarks, music, fades, zooms or other animation; make a vertical or social version; normalize loudness; or inspect, change or render a montago.json project. Prefer it over hand-written ffmpeg filter graphs for anything with more than one edit. Not for generating media with AI, transcription, or plain format conversion.
+description: Edit and render video from the command line with Montago, a headless non-linear editor. Use when asked to cut, trim, join, or assemble video or audio files; remove silence, filler words or spoken passages; transcribe speech and make captions from it; review footage with contact sheets; check an edit or export for technical problems; add transitions, titles, captions or subtitles, watermarks, music, fades, zooms or other animation; make a vertical or social version; normalize loudness; or inspect, change or render a montago.json project. Prefer it over hand-written ffmpeg filter graphs for anything with more than one edit. Not for generating media with AI or plain format conversion.
 ---
 
 # Montago
@@ -15,11 +15,13 @@ If `montago` is not found, tell the user it needs FFmpeg and
 
 ## Workflow
 
-1. Look at the sources: `montago media inspect FILE --json`.
+1. Look at the sources: `montago media inspect FILE --json`, and view
+   `montago media contact-sheet FILE --output sheet.jpg`.
 2. Create a project in a working folder, matching the main footage's size and rate
    unless the user wants something else.
 3. Import, add tracks, then make the edits, preferably as one transaction.
-4. Check: `montago timeline inspect`, then export a few frames and look at them.
+4. Check: `montago render check`, correct what it finds, and view
+   `montago timeline contact-sheet --shots --output review.jpg`.
 5. Render, and report the output path and any warnings.
 
 ```bash
@@ -27,6 +29,8 @@ montago project init demo --resolution 1920x1080 --fps 30
 montago media import a.mp4 b.mp4 music.wav
 montago transaction apply edit.json
 montago timeline inspect
+montago render check
+montago timeline contact-sheet --output review.jpg
 montago render frame --at 3s --output check.png
 montago render --output final.mp4
 ```
@@ -73,6 +77,8 @@ Every operation is also a command: `clip_trim` is `montago clip trim`.
   go without. Ends are exclusive.
 - **Timeline or source:** `at` is a timeline position; `in` and `out` are positions in
   the source file. For keyframes, `at` counts from the clip's start.
+- **Frame numbers are exact:** at the source's frame rate, `"in": "1500f"` starts with
+  source frame 1500, counted from 0. Do not add offsets to compensate for the file.
 - **Sound is separate:** a clip on a video track is picture only. Set `audioTrack` to
   add its sound as a linked clip; linked clips are then edited together.
 - **Trimming** the head without `ripple` leaves a gap. Use `ripple` to close up.
@@ -82,20 +88,30 @@ Every operation is also a command: `clip_trim` is `montago clip trim`.
 - **Later video tracks are on top.** Put titles and logos on a higher track.
 - **Logos:** `transform` with `"fit": "none"` keeps an image at its own size. `x`, `y`
   offset the centre from the picture's centre, in pixels; down is positive.
-- **Captions come last:** they do not move with later ripple edits.
+- **Captions come last:** they follow the `timeline remove-...` commands, but no other edit.
 - **Undo** with `montago project undo` instead of rebuilding.
 
 ## Recipes
 
-**Remove silence.** `montago media analyze talk.mp4 --kinds silence --json` returns
-silent ranges with `startFrames` and `endFrames`, already usable as in and out points
-(`"in": "120f"`). In one transaction, add a clip for each stretch between them, leaving
-out `at` so that they line up, with `audioTrack` set. Keep about 5 frames around speech.
+**Remove silence.** Place the recording with its sound, then
+`montago timeline remove-silence --dry-run` lists the cuts; run it again without the flag.
+Every track is cut, so everything stays in sync. Do it before adding music, or keep the
+music whole with `--keep-tracks A2`.
 
-**Captions.** `montago caption import subs.srt --language en`, then for example
+**Edit by words.** `montago media transcribe talk.mp4` recognizes speech with the
+installed Whisper, on this machine. `montago timeline transcript --words` shows what is
+said and when. Then `montago timeline remove-words um uh --all`, or
+`montago timeline remove-ranges 12s-15.5s`. If transcription is `unsupported`, tell the
+user what is missing; never invent what is said.
+
+**Captions.** After transcribing, `montago caption from-speech`; or
+`montago caption import subs.srt --language en`. Then for example
 `montago caption style caption_001 --position bottom --size 60`. `--mode embed` makes them
-selectable instead of burned in. There is no transcription: ask for a subtitle file or
-transcript, and never invent what is said.
+selectable instead of burned in. Read them through: recognition gets names wrong.
+
+**Check.** `montago render check` finds gaps, black, frozen or silent parts, clipping,
+lost sync and unreadable text; `--file final.mp4` checks an export. `passed` means no
+technical error, not that the edit is good: look at a contact sheet too.
 
 **Vertical version.** Use a 1080x1920 project and give the footage a `transform` with
 `"fit": "cover"`, moving `x` to keep the subject in frame. Check frames to choose it.
@@ -119,7 +135,9 @@ show lost detail. Add `--kind parade --output scope.png` to look for a color cas
 - `unsupported` means the feature does not exist yet, such as proxies, speed ramps,
   reverse playback, nested sequences or AI generation. Say so rather than faking it.
 - Long render? Try a part first: `--from 10s --to 15s --preset draft`.
+- Many cuts are fine, also from one 4K file. Do large renders one after another: each
+  can take a few GB of memory.
 
 If Montago is connected as an MCP server (`montago mcp serve --workspace DIR`), use its
-tools instead of the shell: they have the same names as the operations, and
-`render_export_frame` returns the image directly.
+tools instead of the shell: they have the same names as the operations.
+`contact_sheet` and `render_export_frame` return images directly.
