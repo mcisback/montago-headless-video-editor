@@ -6,7 +6,7 @@ import (
 	"math/big"
 	"strings"
 
-	"example.com/montago/internal/rational"
+	"github.com/mcisback/montago-headless-video-editor/internal/rational"
 )
 
 const SchemaVersion = 1

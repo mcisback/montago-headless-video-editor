@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"example.com/montago/internal/engine"
-	"example.com/montago/internal/errs"
+	"github.com/mcisback/montago-headless-video-editor/internal/engine"
+	"github.com/mcisback/montago-headless-video-editor/internal/errs"
 )
 
 type app struct {

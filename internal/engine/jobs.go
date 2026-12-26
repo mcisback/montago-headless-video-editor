@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"example.com/montago/internal/errs"
-	"example.com/montago/internal/project"
-	"example.com/montago/internal/render"
+	"github.com/mcisback/montago-headless-video-editor/internal/errs"
+	"github.com/mcisback/montago-headless-video-editor/internal/project"
+	"github.com/mcisback/montago-headless-video-editor/internal/render"
 )
 
 // Job states.

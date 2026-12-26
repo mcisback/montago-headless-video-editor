@@ -1,4 +1,4 @@
-module example.com/montago
+module github.com/mcisback/montago-headless-video-editor
 
 go 1.25.0
 

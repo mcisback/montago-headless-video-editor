@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"example.com/montago/internal/rational"
+	"github.com/mcisback/montago-headless-video-editor/internal/rational"
 )
 
 const sample = `{"schemaVersion":1,"name":"Demo","settings":{"width":1920,"height":1080,"frameRate":{"num":30,"den":1},"sampleRate":48000},

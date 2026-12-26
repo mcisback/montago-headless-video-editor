@@ -17,10 +17,11 @@ Needs Go 1.25+ to build and FFmpeg 6+ (`ffmpeg`, `ffprobe`) to run.
 
 ```bash
 brew install ffmpeg        # or: apt install ffmpeg, choco install ffmpeg
-make build                 # bin/montago
-make install               # or into $(go env GOPATH)/bin
+go install github.com/mcisback/montago-headless-video-editor/cmd/montago@latest
 montago doctor             # shows which presets your FFmpeg supports
 ```
+
+From a clone, `make build` writes `bin/montago` and `make install` installs it.
 
 Or with Docker: `docker build -t montago . && docker run --rm -v "$PWD:/work" montago doctor`
 
@@ -56,6 +57,14 @@ same kind of edit from Go.
 ```
 
 The server can only read and write inside the workspace. See [docs/mcp.md](docs/mcp.md).
+
+## Go SDK
+
+```go
+import "github.com/mcisback/montago-headless-video-editor/pkg/montago"
+```
+
+[examples/sdk](examples/sdk/main.go) is a complete program.
 
 ## Documentation
 

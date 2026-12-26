@@ -9,10 +9,10 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 
-	"example.com/montago/internal/errs"
-	"example.com/montago/internal/project"
-	"example.com/montago/internal/rational"
-	"example.com/montago/internal/timeline"
+	"github.com/mcisback/montago-headless-video-editor/internal/errs"
+	"github.com/mcisback/montago-headless-video-editor/internal/project"
+	"github.com/mcisback/montago-headless-video-editor/internal/rational"
+	"github.com/mcisback/montago-headless-video-editor/internal/timeline"
 )
 
 // Op is one project edit. The registry of ops drives every interface.

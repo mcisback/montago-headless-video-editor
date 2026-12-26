@@ -12,11 +12,11 @@ import (
 	"strings"
 	"sync"
 
-	"example.com/montago/internal/errs"
-	"example.com/montago/internal/ffmpeg"
-	"example.com/montago/internal/media"
-	"example.com/montago/internal/project"
-	"example.com/montago/internal/rational"
+	"github.com/mcisback/montago-headless-video-editor/internal/errs"
+	"github.com/mcisback/montago-headless-video-editor/internal/ffmpeg"
+	"github.com/mcisback/montago-headless-video-editor/internal/media"
+	"github.com/mcisback/montago-headless-video-editor/internal/project"
+	"github.com/mcisback/montago-headless-video-editor/internal/rational"
 )
 
 // Output describes the file to write.

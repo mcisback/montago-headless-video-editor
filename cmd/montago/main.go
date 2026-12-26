@@ -6,7 +6,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"example.com/montago/internal/cli"
+	"github.com/mcisback/montago-headless-video-editor/internal/cli"
 )
 
 func main() {

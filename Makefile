@@ -1,5 +1,5 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS = -X example.com/montago/internal/engine.Version=$(VERSION)
+LDFLAGS = -X github.com/mcisback/montago-headless-video-editor/internal/engine.Version=$(VERSION)
 
 .PHONY: build install test race fuzz lint example
 build:

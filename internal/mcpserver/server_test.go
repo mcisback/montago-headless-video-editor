@@ -16,7 +16,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"example.com/montago/internal/engine"
+	"github.com/mcisback/montago-headless-video-editor/internal/engine"
 )
 
 type client struct {
@@ -216,7 +216,7 @@ func TestStdioProcess(t *testing.T) {
 	t.Parallel()
 	dir, _ := workspace(t)
 	bin := filepath.Join(t.TempDir(), "montago")
-	if b, err := exec.Command("go", "build", "-o", bin, "example.com/montago/cmd/montago").CombinedOutput(); err != nil {
+	if b, err := exec.Command("go", "build", "-o", bin, "github.com/mcisback/montago-headless-video-editor/cmd/montago").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, b)
 	}
 	workflow(t, connect(t, &mcp.CommandTransport{Command: exec.Command(bin, "mcp", "serve", "--workspace", dir)}), dir)

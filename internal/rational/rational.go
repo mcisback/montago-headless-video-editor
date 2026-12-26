@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"example.com/montago/internal/errs"
+	"github.com/mcisback/montago-headless-video-editor/internal/errs"
 )
 
 // Rational is an exact fraction, used for frame rates, speeds and durations.

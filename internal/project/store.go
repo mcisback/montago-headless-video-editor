@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"example.com/montago/internal/errs"
+	"github.com/mcisback/montago-headless-video-editor/internal/errs"
 )
 
 const (

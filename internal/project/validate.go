@@ -14,9 +14,9 @@ import (
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
 
-	"example.com/montago/internal/effects"
-	"example.com/montago/internal/errs"
-	"example.com/montago/schemas"
+	"github.com/mcisback/montago-headless-video-editor/internal/effects"
+	"github.com/mcisback/montago-headless-video-editor/internal/errs"
+	"github.com/mcisback/montago-headless-video-editor/schemas"
 )
 
 var compiled = sync.OnceValues(func() (*jsonschema.Schema, error) {

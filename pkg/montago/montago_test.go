@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"example.com/montago/pkg/montago"
+	"github.com/mcisback/montago-headless-video-editor/pkg/montago"
 )
 
 func TestSDK(t *testing.T) {

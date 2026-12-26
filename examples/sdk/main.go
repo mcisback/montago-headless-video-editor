@@ -11,7 +11,7 @@ import (
 	"log"
 	"os"
 
-	"example.com/montago/pkg/montago"
+	"github.com/mcisback/montago-headless-video-editor/pkg/montago"
 )
 
 func main() {

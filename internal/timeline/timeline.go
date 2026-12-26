@@ -9,9 +9,9 @@ import (
 	"slices"
 	"sort"
 
-	"example.com/montago/internal/errs"
-	"example.com/montago/internal/project"
-	"example.com/montago/internal/rational"
+	"github.com/mcisback/montago-headless-video-editor/internal/errs"
+	"github.com/mcisback/montago-headless-video-editor/internal/project"
+	"github.com/mcisback/montago-headless-video-editor/internal/rational"
 )
 
 // Placement modes for clips landing on occupied frames.

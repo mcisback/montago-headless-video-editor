@@ -10,14 +10,14 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"example.com/montago/internal/effects"
-	"example.com/montago/internal/engine"
-	"example.com/montago/internal/errs"
-	"example.com/montago/internal/mcpserver"
-	"example.com/montago/internal/media"
-	"example.com/montago/internal/rational"
-	"example.com/montago/internal/render"
-	"example.com/montago/schemas"
+	"github.com/mcisback/montago-headless-video-editor/internal/effects"
+	"github.com/mcisback/montago-headless-video-editor/internal/engine"
+	"github.com/mcisback/montago-headless-video-editor/internal/errs"
+	"github.com/mcisback/montago-headless-video-editor/internal/mcpserver"
+	"github.com/mcisback/montago-headless-video-editor/internal/media"
+	"github.com/mcisback/montago-headless-video-editor/internal/rational"
+	"github.com/mcisback/montago-headless-video-editor/internal/render"
+	"github.com/mcisback/montago-headless-video-editor/schemas"
 )
 
 func (a *app) projectCmd() *cobra.Command {

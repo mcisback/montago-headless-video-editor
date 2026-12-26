@@ -13,11 +13,11 @@ import (
 	"strings"
 	"testing"
 
-	"example.com/montago/internal/effects"
-	"example.com/montago/internal/media"
-	"example.com/montago/internal/project"
-	"example.com/montago/internal/rational"
-	"example.com/montago/internal/render"
+	"github.com/mcisback/montago-headless-video-editor/internal/effects"
+	"github.com/mcisback/montago-headless-video-editor/internal/media"
+	"github.com/mcisback/montago-headless-video-editor/internal/project"
+	"github.com/mcisback/montago-headless-video-editor/internal/rational"
+	"github.com/mcisback/montago-headless-video-editor/internal/render"
 )
 
 // These tests decode real output. Coded sources carry their frame number as ten

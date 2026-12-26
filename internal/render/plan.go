@@ -5,10 +5,10 @@ package render
 import (
 	"sort"
 
-	"example.com/montago/internal/effects"
-	"example.com/montago/internal/errs"
-	"example.com/montago/internal/project"
-	"example.com/montago/internal/rational"
+	"github.com/mcisback/montago-headless-video-editor/internal/effects"
+	"github.com/mcisback/montago-headless-video-editor/internal/errs"
+	"github.com/mcisback/montago-headless-video-editor/internal/project"
+	"github.com/mcisback/montago-headless-video-editor/internal/rational"
 )
 
 // Plan is the deterministic render graph of a sequence range:

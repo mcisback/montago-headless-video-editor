@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"example.com/montago/internal/errs"
+	"github.com/mcisback/montago-headless-video-editor/internal/errs"
 )
 
 // Tools locates the binaries and caches what this FFmpeg build can do.
