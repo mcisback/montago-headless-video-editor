@@ -9,8 +9,10 @@ plain, diffable JSON.
 **Status: early.** Roadmap phases 1-3 work: multitrack editing, compositing,
 effects, transitions, audio mixing, undo, transactions, MCP and the SDK. So do
 keyframes, titles, captions and color grading, and a review loop for agents: contact
-sheets, local transcription, cutting by words or silence, and technical checks. Proxies,
-nested sequences, interchange formats and AI providers do **not** exist yet. [docs/FEATURES.md](docs/FEATURES.md) lists exactly what does.
+sheets, local transcription, cutting by words or silence, and technical checks. Virtual
+actors can speak a text or a recording. Proxies, nested sequences, interchange formats,
+and generating music, pictures or other video do **not** exist yet.
+[docs/FEATURES.md](docs/FEATURES.md) lists exactly what does.
 
 ## Install
 
