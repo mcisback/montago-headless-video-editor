@@ -47,7 +47,8 @@ Found by the audit and by real use, and fixed:
 
 ## Before a first release
 
-- [ ] Choose a license; there is no `LICENSE` file
+- [x] License: Apache 2.0
+- [ ] Ship the licenses of the Go modules with prebuilt binaries and Docker images
 - [x] Module path `github.com/mcisback/montago-headless-video-editor`
 - [x] CI passes on Linux, macOS and Windows for every push to `main`
 - [ ] Performance benchmarks; time and memory have only been measured by hand

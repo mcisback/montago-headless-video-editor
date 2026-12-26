@@ -121,3 +121,10 @@ import "github.com/mcisback/montago-headless-video-editor/pkg/montago"
 
 `make test`, `make race`, `make lint`, `make fuzz`. The render tests decode real
 output and compare frames, pixels and samples with what the edit should produce.
+
+## License
+
+[Apache License 2.0](LICENSE). The bundled face detection data comes from
+[Pigo](https://github.com/esimov/pigo) under the
+[MIT license](internal/actor/facefinder/LICENSE). FFmpeg, Whisper, Ditto and the voices
+are not part of Montago and have licenses of their own.
