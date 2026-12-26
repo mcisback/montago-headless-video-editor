@@ -111,3 +111,22 @@ func TestLUTFileErrors(t *testing.T) {
 		t.Errorf("outside the workspace: %v", err)
 	}
 }
+
+func TestHDRIsConverted(t *testing.T) {
+	t.Parallel()
+	for _, transfer := range []string{color.PQ, color.HLG} {
+		r := newRig(t, "30")
+		in := [3]float64{0.55, 0.45, 0.4}
+		r.flat("rgb.mkv", in)
+		r.ffmpeg("-i", "rgb.mkv", "-vf", "scale=out_color_matrix=bt2020:out_range=tv,format=yuv444p10le,setparams=colorspace=bt2020nc:color_primaries=bt2020:color_trc="+transfer+":range=tv",
+			"-c:v", "libx264", "-qp", "0", "-colorspace", "bt2020nc", "-color_primaries", "bt2020", "-color_trc", transfer, "hdr.mkv")
+		r.do("media_import", MediaImportArgs{Paths: []string{"hdr.mkv"}})
+		r.do("track_add", TrackAddArgs{Type: "video"})
+		r.do("clip_add", ClipAddArgs{Asset: "hdr.mkv", Track: "V1", Duration: "1f"})
+		want := color.ToSDR(transfer, "bt2020")(in)
+		got := r.grade(in)
+		for ch := range got {
+			near(t, fmt.Sprintf("%s channel %d", transfer, ch), got[ch], want[ch], 0.006)
+		}
+	}
+}

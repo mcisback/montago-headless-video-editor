@@ -40,8 +40,10 @@ nearest-rounding is not used because ties at 60->30 fps select the wrong frame.
 only filters that keep alpha at this depth. Each track becomes one stream, with
 transparent gaps, merged with `maskedmerge`, because `overlay` works in 8 bits.
 This costs about 1.5 times the export time of 8-bit compositing and keeps graded
-gradients smooth; there is one pipeline, not a fast and a precise one. HDR sources
-render with an explicit warning.
+gradients smooth; there is one pipeline, not a fast and a precise one. PQ, HLG and
+BT.2020 sources are converted to SDR first, so every effect sees the same kind of
+picture; levels up to diffuse white (203 nits) are kept nearly as they are and
+highlights to 1000 nits are compressed.
 
 **D6. Snapshot history.** Each revision is a full JSON snapshot in
 `.montago/<project>/history`. Project files are small, and snapshots make undo

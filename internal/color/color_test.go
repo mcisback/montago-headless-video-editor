@@ -93,3 +93,36 @@ func FuzzParseCube(f *testing.F) {
 		}
 	})
 }
+
+func TestToSDR(t *testing.T) {
+	// Published reference points: 100 cd/m2 is 50.8% PQ and 203 is 58.1% (BT.2408),
+	// where HLG reaches 75%.
+	near(t, "PQ 100", pqToNits(0.5081), 100, 0.3)
+	near(t, "PQ 203", pqToNits(0.5807), 203, 0.5)
+	near(t, "HLG 75%", hlgToNits([3]float64{0.75, 0.75, 0.75})[0], 203, 1)
+	near(t, "HLG peak", hlgToNits([3]float64{1, 1, 1})[0], 1000, 1)
+	for _, tr := range []string{PQ, HLG, "bt709"} {
+		f := ToSDR(tr, "bt2020")
+		last := -1.0
+		for x := 0.0; x <= 1; x += 0.01 {
+			v := f([3]float64{x, x, x})
+			if math.Abs(v[0]-v[1]) > 2e-3 || math.Abs(v[1]-v[2]) > 2e-3 {
+				t.Fatalf("%s: grey %v became %v", tr, x, v)
+			}
+			if v[1] < last-1e-9 {
+				t.Fatalf("%s: falls at %v", tr, x)
+			}
+			last = v[1]
+		}
+		if f([3]float64{})[0] > 1e-6 || last < 0.99 {
+			t.Errorf("%s: ends at %v", tr, last)
+		}
+		// A pure BT.2020 red is outside BT.709; it must stay red and in range.
+		if v := f([3]float64{0.6, 0, 0}); !(v[0] > v[1] && v[0] > v[2]) || v[1] < 0 {
+			t.Errorf("%s: red became %v", tr, v)
+		}
+	}
+	if ToSDR("bt709", "bt709") != nil || ToSDR("", "") != nil {
+		t.Error("SDR needs no conversion")
+	}
+}

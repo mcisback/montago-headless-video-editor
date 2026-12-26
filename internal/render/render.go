@@ -194,7 +194,7 @@ func Preflight(ctx context.Context, t *ffmpeg.Tools, p *Plan) error {
 				return errs.New(errs.Media, "asset %s has no picture", a.ID)
 			}
 			if v.Transfer == "smpte2084" || v.Transfer == "arib-std-b67" {
-				p.Warnings = append(p.Warnings, fmt.Sprintf("asset %s is HDR (%s); it is not tone-mapped and will look wrong in SDR", a.ID, v.Transfer))
+				p.Warnings = append(p.Warnings, fmt.Sprintf("asset %s is HDR; it is converted to SDR, with highlights above 203 nits compressed", a.ID))
 			}
 		}
 	}

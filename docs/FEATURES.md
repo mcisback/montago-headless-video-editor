@@ -26,7 +26,7 @@ limits. **Planned**: absent; commands fail with `unsupported`.
 | | Other parameters, animation presets | Planned | |
 | Color | Exposure, contrast, brightness, gamma, saturation | Yes | 16-bit processing, BT.709 output; `h265-10bit`, `prores` and `dnxhr-hqx` export 10 bits, `lossless` 16 |
 | | Sources above 8 bits | Yes | |
-| | HDR sources | Partial | Render with a warning; not tone-mapped |
+| | HDR sources (PQ, HLG) and BT.2020 | Yes | Converted to SDR BT.709 with highlights rolled off; mastering metadata is not used |
 | | White balance, lift/gamma/gain wheels, curves, 1D and 3D `.cube` LUTs | Yes | Curves and LUTs cannot be animated |
 | | Scopes, log and camera color spaces, HDR output, shot matching | Planned | |
 | Audio | Mixing, gain, pan, fades, EQ, filters, compressor, denoise | Yes | Stereo |

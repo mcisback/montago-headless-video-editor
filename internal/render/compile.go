@@ -51,11 +51,12 @@ type compiler struct {
 	// and referred to by bare names, which need no escaping.
 	files map[string][]byte
 	fonts text.Fonts
-	err   error // first failure to generate a file
+	sdr   map[string]string // conversion tables for HDR sources
+	err   error             // first failure to generate a file
 }
 
 func newCompiler(p *Plan) *compiler {
-	c := &compiler{plan: p, assets: map[string]PlanAsset{}, filters: map[string]bool{}, files: map[string][]byte{}}
+	c := &compiler{plan: p, assets: map[string]PlanAsset{}, filters: map[string]bool{}, files: map[string][]byte{}, sdr: map[string]string{}}
 	for _, a := range p.Assets {
 		c.assets[a.ID] = a
 	}
@@ -208,6 +209,21 @@ func (c *compiler) clip(n ClipNode) string {
 		}
 	}
 	converted := false
+	if sdr := color.ToSDR(v.Transfer, v.Primaries); sdr != nil {
+		// Convert before anything else, so that effects see ordinary Rec. 709.
+		if matrix == "" && !strings.HasPrefix(v.PixelFormat, "gbr") && !strings.HasPrefix(v.PixelFormat, "rgb") {
+			matrix = "in_color_matrix=bt2020"
+		}
+		if matrix != "" {
+			f = append(f, "scale="+matrix)
+		}
+		key := v.Transfer + " " + v.Primaries
+		if c.sdr[key] == "" {
+			c.sdr[key] = c.file("cube", color.Cube(sdr, 65), nil)
+		}
+		f = append(f, "format="+rgba, "lut3d=file="+c.sdr[key]+":interp=tetrahedral", "setparams=color_primaries=bt709:color_trc=bt709")
+		converted, matrix = true, ""
+	}
 	w, h := float64(v.Width), float64(v.Height)
 	var transform, fade *project.Effect // both always apply last
 	for _, e := range n.Effects {
