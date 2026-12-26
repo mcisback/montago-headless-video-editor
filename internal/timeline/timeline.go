@@ -173,6 +173,14 @@ func clone(c *project.Clip) *project.Clip {
 		}
 		d.Effects = append(d.Effects, &project.Effect{Type: fx.Type, Params: params, Keyframes: keys})
 	}
+	if c.Text != nil {
+		t := *c.Text
+		if t.Style != nil {
+			st := *t.Style
+			t.Style = &st
+		}
+		d.Text = &t
+	}
 	return &d
 }
 
@@ -695,6 +703,9 @@ func (e *Editor) SetSpeed(id string, speed rational.Rational, ripple, unlinked b
 		return nil, err
 	}
 	for _, m := range g {
+		if m.c.Text != nil {
+			return nil, errs.New(errs.Validation, "clip %s is a title and has no speed", m.c.ID)
+		}
 		c, end := m.c, m.c.End()
 		src := rational.Mul(rational.Int(c.DurationFrames), c.SpeedRat())
 		// Floor so that the retimed clip never reads past its source range.
@@ -903,4 +914,31 @@ func (e *Editor) WarnDesync(before map[string]bool) {
 	for _, id := range lost {
 		e.warn("clips with link %s are no longer in sync", id)
 	}
+}
+
+// AddTitle places a text clip on a video track.
+func (e *Editor) AddTitle(id, seq, track string, text *project.Text, at *int64, frames int64, mode string) (*project.Clip, error) {
+	_, t, err := e.Track(seq, track)
+	if err != nil {
+		return nil, err
+	}
+	if err := editable(t); err != nil {
+		return nil, err
+	}
+	if t.Type != project.Video {
+		return nil, errs.New(errs.Validation, "titles go on video tracks, and %s is an audio track", t.ID)
+	}
+	if id, err = e.checkID("clip", id); err != nil {
+		return nil, err
+	}
+	c := &project.Clip{ID: id, Text: text, DurationFrames: frames}
+	if at != nil {
+		c.TimelineStartFrames = *at
+	} else if n := len(t.Clips); n > 0 {
+		c.TimelineStartFrames = t.Clips[n-1].End()
+	}
+	if err := e.checkSource(c); err != nil {
+		return nil, err
+	}
+	return c, e.place(t, c, mode)
 }

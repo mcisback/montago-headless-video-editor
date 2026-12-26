@@ -295,7 +295,7 @@ func (e *Engine) Prepare(ctx context.Context, r RenderRequest) (*render.Plan, re
 	if r.To != "" && rng.To <= rng.From {
 		return nil, r.Output, errs.New(errs.Usage, "the range ends before it starts")
 	}
-	plan, err := render.BuildPlan(p, seq, rng, func(a *project.Asset) (string, error) { return e.assetPath(s, a) })
+	plan, err := render.BuildPlan(p, seq, rng, func(path string) (string, error) { return e.within(filepath.Dir(s.Path), filepath.FromSlash(path)) })
 	if err != nil {
 		return nil, r.Output, err
 	}

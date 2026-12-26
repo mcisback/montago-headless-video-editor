@@ -12,6 +12,7 @@ import (
 	"github.com/mcisback/montago-headless-video-editor/internal/errs"
 	"github.com/mcisback/montago-headless-video-editor/internal/project"
 	"github.com/mcisback/montago-headless-video-editor/internal/rational"
+	"github.com/mcisback/montago-headless-video-editor/internal/text"
 	"github.com/mcisback/montago-headless-video-editor/internal/timeline"
 )
 
@@ -32,6 +33,7 @@ type edit struct {
 	ctx   context.Context
 	eng   *Engine
 	store project.Store
+	fonts text.Fonts
 }
 
 var (

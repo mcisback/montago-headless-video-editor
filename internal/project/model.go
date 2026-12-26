@@ -79,6 +79,32 @@ type Sequence struct {
 	Master  *Master   `json:"master,omitempty"`
 }
 
+// Text is the content of a title clip.
+type Text struct {
+	Content string     `json:"content"`
+	Style   *TextStyle `json:"style,omitempty"`
+}
+
+// TextStyle uses project pixels; zero values mean the defaults noted. Colors are
+// #rrggbb or #rrggbbaa.
+type TextStyle struct {
+	Font         string  `json:"font,omitempty"` // TTF, OTF or TTC file, relative to the project; default the built-in Go font
+	Bold         bool    `json:"bold,omitempty"` // built-in font only
+	Size         float64 `json:"size,omitempty"` // default 1/18 of the project height
+	Color        string  `json:"color,omitempty"`
+	Align        string  `json:"align,omitempty"`       // left, center (default) or right
+	MaxWidth     float64 `json:"maxWidth,omitempty"`    // wrap at this fraction of the project width; default 0.9
+	LineSpacing  float64 `json:"lineSpacing,omitempty"` // default 1.2
+	OutlineColor string  `json:"outlineColor,omitempty"`
+	OutlineWidth float64 `json:"outlineWidth,omitempty"`
+	Background   string  `json:"background,omitempty"`
+	Padding      float64 `json:"padding,omitempty"`
+	ShadowColor  string  `json:"shadowColor,omitempty"`
+	ShadowX      float64 `json:"shadowX,omitempty"`
+	ShadowY      float64 `json:"shadowY,omitempty"`
+	ShadowBlur   float64 `json:"shadowBlur,omitempty"`
+}
+
 // Master holds sequence-wide audio settings.
 type Master struct {
 	GainDb   float64   `json:"gainDb,omitempty"`
@@ -115,7 +141,8 @@ type Track struct {
 // frame rate, including SourceInFrames. Speed scales source time only.
 type Clip struct {
 	ID                  string             `json:"id"`
-	AssetID             string             `json:"assetId"`
+	AssetID             string             `json:"assetId,omitempty"` // exactly one of AssetID and Text
+	Text                *Text              `json:"text,omitempty"`
 	LinkID              string             `json:"linkId,omitempty"`
 	TimelineStartFrames int64              `json:"timelineStartFrames"`
 	SourceInFrames      int64              `json:"sourceInFrames"`
@@ -164,10 +191,10 @@ func (t *Transition) Split() (before, after int64) {
 
 func (c *Clip) End() int64 { return c.TimelineStartFrames + c.DurationFrames }
 
-// Unbounded reports whether a clip has no source timeline: stills.
+// Unbounded reports whether a clip has no source timeline: titles and stills.
 func (p *Project) Unbounded(c *Clip) bool {
 	a := p.Asset(c.AssetID)
-	return a != nil && a.Type == Image
+	return c.Text != nil || a != nil && a.Type == Image
 }
 
 // ShiftKeyframes moves all animation relative to the clip's start.

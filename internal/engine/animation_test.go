@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"testing"
@@ -157,6 +158,42 @@ func TestAnimatedGain(t *testing.T) {
 		want := 0.5 * math.Pow(10, effects.Eval(keys, frame)/20)
 		if got := float64(s[i][0]); math.Abs(20*math.Log10(got/want)) > 0.1 {
 			t.Fatalf("sample %d: %.5f, want %.5f", i, got, want)
+		}
+	}
+}
+
+func TestTitles(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, "30000/1001")
+	r.color("blue.mkv", "0x0000ff", 4)
+	r.do("media_import", MediaImportArgs{Paths: []string{"blue.mkv"}})
+	r.do("track_add", TrackAddArgs{Type: "video"})
+	r.do("track_add", TrackAddArgs{Type: "video"})
+	r.do("clip_add", ClipAddArgs{Asset: "blue.mkv", Track: "V1", Duration: "90f"})
+	bright := func(f []byte, y0, y1 int) (n int) {
+		for y := y0; y < y1; y++ {
+			for x := range tw {
+				if pixel(f, x, y)[0] > 200 {
+					n++
+				}
+			}
+		}
+		return
+	}
+	size, y := 40.0, -50.0
+	r.do("title_add", TitleAddArgs{Text: "Olá, Мир", Track: "V2", At: "10f", Duration: "20f", Y: &y, ID: "t", StyleArgs: StyleArgs{Size: &size}})
+	f := r.rgb(r.render("", ""))
+	if bright(f[9], 0, th) != 0 || bright(f[10], 0, 90) < 500 || bright(f[29], 0, 90) < 500 || bright(f[30], 0, th) != 0 {
+		t.Errorf("title pixels: %d %d %d %d", bright(f[9], 0, th), bright(f[10], 0, 90), bright(f[29], 0, 90), bright(f[30], 0, th))
+	}
+	if bright(f[10], 90, th) != 0 {
+		t.Error("the title is not in the upper half")
+	}
+
+	for _, bad := range []string{"שלום", "漢字"} {
+		c, _ := NewCall("title_add", TitleAddArgs{Text: bad, Track: "V2"})
+		if _, err := r.eng.Apply(context.Background(), "", []Call{c}, false); err == nil {
+			t.Errorf("%s was accepted but cannot be drawn", bad)
 		}
 	}
 }

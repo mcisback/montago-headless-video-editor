@@ -17,7 +17,8 @@ import (
 type ClipView struct {
 	ID        string             `json:"id"`
 	Track     string             `json:"track,omitempty"`
-	Asset     string             `json:"asset"`
+	Asset     string             `json:"asset,omitempty"`
+	Text      *project.Text      `json:"text,omitempty"`
 	Start     int64              `json:"startFrames"`
 	End       int64              `json:"endFrames"`
 	Duration  int64              `json:"durationFrames"`
@@ -35,7 +36,7 @@ type ClipsResult struct {
 }
 
 func viewClip(p *project.Project, c *project.Clip) ClipView {
-	v := ClipView{ID: c.ID, Asset: c.AssetID, Start: c.TimelineStartFrames, End: c.End(), Duration: c.DurationFrames,
+	v := ClipView{ID: c.ID, Asset: c.AssetID, Text: c.Text, Start: c.TimelineStartFrames, End: c.End(), Duration: c.DurationFrames,
 		SourceIn: c.SourceInFrames, SourceOut: c.SourceOutFrames(), Timecode: rational.Timecode(c.TimelineStartFrames, p.Settings.FrameRate),
 		Speed: c.Speed, Link: c.LinkID, Disabled: c.Disabled, Effects: c.Effects}
 	if _, t, _ := p.FindClip(c.ID); t != nil {

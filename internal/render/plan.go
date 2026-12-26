@@ -51,7 +51,8 @@ type Layer struct {
 // frame; First is negative when a transition uses the head handle.
 type ClipNode struct {
 	Clip     string            `json:"clip"`
-	Asset    string            `json:"asset"`
+	Asset    string            `json:"asset,omitempty"`
+	Text     *project.Text     `json:"text,omitempty"` // Font is an absolute path
 	First    int64             `json:"firstLocalFrame"`
 	Frames   int64             `json:"frames"`
 	Duration int64             `json:"clipFrames"`
@@ -85,9 +86,9 @@ type Crossfade struct {
 // Range limits a render to [From, To) timeline frames; To 0 means the end.
 type Range struct{ From, To int64 }
 
-// BuildPlan converts a validated sequence. resolve maps an asset to an absolute
-// path.
-func BuildPlan(p *project.Project, seq *project.Sequence, r Range, resolve func(*project.Asset) (string, error)) (*Plan, error) {
+// BuildPlan converts a validated sequence. resolve maps a path in the project
+// file to an absolute path.
+func BuildPlan(p *project.Project, seq *project.Sequence, r Range, resolve func(string) (string, error)) (*Plan, error) {
 	if err := p.Validate(); err != nil {
 		return nil, err
 	}
@@ -126,8 +127,18 @@ func BuildPlan(p *project.Project, seq *project.Sequence, r Range, resolve func(
 		}
 	}
 	for _, l := range plan.Layers {
-		for _, c := range l.Clips {
+		for i, c := range l.Clips {
 			used[c.Asset] = true
+			if c.Text != nil && c.Text.Style != nil && c.Text.Style.Font != "" {
+				t := *c.Text
+				st := *t.Style
+				t.Style = &st
+				var err error
+				if st.Font, err = resolve(st.Font); err != nil {
+					return nil, err
+				}
+				l.Clips[i].Text = &t
+			}
 		}
 	}
 	for _, a := range plan.Audio {
@@ -137,7 +148,7 @@ func BuildPlan(p *project.Project, seq *project.Sequence, r Range, resolve func(
 		if !used[a.ID] {
 			continue
 		}
-		path, err := resolve(a)
+		path, err := resolve(a.Path)
 		if err != nil {
 			return nil, err
 		}
@@ -152,7 +163,7 @@ func node(c *project.Clip, before, after int64) ClipNode {
 	if c.Speed != nil {
 		speed = *c.Speed
 	}
-	return ClipNode{Clip: c.ID, Asset: c.AssetID, First: -before, Frames: before + c.DurationFrames + after,
+	return ClipNode{Clip: c.ID, Asset: c.AssetID, Text: c.Text, First: -before, Frames: before + c.DurationFrames + after,
 		Duration: c.DurationFrames, SourceIn: c.SourceInFrames, Speed: speed, Effects: c.Effects}
 }
 

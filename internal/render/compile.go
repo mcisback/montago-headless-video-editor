@@ -12,6 +12,7 @@ import (
 	"github.com/mcisback/montago-headless-video-editor/internal/ffmpeg"
 	"github.com/mcisback/montago-headless-video-editor/internal/project"
 	"github.com/mcisback/montago-headless-video-editor/internal/rational"
+	"github.com/mcisback/montago-headless-video-editor/internal/text"
 )
 
 // preRoll is how far before the first needed frame an input is opened, so that
@@ -33,6 +34,7 @@ type compiler struct {
 	// files are generated inputs, written to the process's working directory
 	// and referred to by bare names, which need no escaping.
 	files map[string][]byte
+	fonts text.Fonts
 	err   error // first failure to generate a file
 }
 
@@ -108,6 +110,23 @@ func (c *compiler) file(ext string, data []byte, err error) string {
 	return name
 }
 
+// title draws a text clip and presents it as a still image.
+func (c *compiler) title(t *project.Text) PlanAsset {
+	style := project.TextStyle{}
+	if t.Style != nil {
+		style = *t.Style
+	}
+	img, err := c.fonts.Draw(t.Content, style, c.plan.Settings.Width, c.plan.Settings.Height)
+	w, h := 1, 1
+	var data []byte
+	if err == nil {
+		w, h = img.Rect.Dx(), img.Rect.Dy()
+		data, err = text.PNG(img)
+	}
+	return PlanAsset{Type: project.Image, Path: c.file("png", data, err),
+		Media: &project.MediaInfo{Video: &project.VideoStream{Width: w, Height: h, PixelFormat: "rgba"}}}
+}
+
 // animate returns a sendcmd filter that sets options of the filter instance
 // target on every frame where they change. args lists "option value" pairs for a
 // clip-local frame. It must directly precede the target.
@@ -140,6 +159,9 @@ func (c *compiler) instance(filter string) string {
 // clip renders a node to a full-canvas RGBA stream of exactly n.Frames frames.
 func (c *compiler) clip(n ClipNode) string {
 	a, set := c.assets[n.Asset], c.plan.Settings
+	if n.Text != nil {
+		a = c.title(n.Text)
+	}
 	fps := set.FrameRate
 	var f []string
 	var in int
@@ -202,6 +224,9 @@ func (c *compiler) clip(n ClipNode) string {
 	t := c.plan.effectValues(transform)
 	src := fmt.Sprintf("[%d:%d]", in, v.Index)
 	fit := t.Str("fit")
+	if n.Text != nil {
+		fit = "none"
+	}
 	if t.Animated("scale", "x", "y", "rotation") {
 		src, f = c.movingPicture(n, t, fit, w, h, matrix, src, f)
 	} else {

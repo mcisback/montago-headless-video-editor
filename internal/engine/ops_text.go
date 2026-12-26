@@ -1,12 +1,105 @@
 package engine
 
 import (
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/mcisback/montago-headless-video-editor/internal/effects"
 	"github.com/mcisback/montago-headless-video-editor/internal/errs"
 	"github.com/mcisback/montago-headless-video-editor/internal/project"
 )
+
+// StyleArgs change a text style; absent fields keep their value.
+type StyleArgs struct {
+	Font         *string  `json:"font,omitempty" jsonschema:"TTF, OTF or TTC file; empty for the built-in font (Latin, Greek, Cyrillic)"`
+	Bold         *bool    `json:"bold,omitempty" jsonschema:"bold built-in font"`
+	Size         *float64 `json:"size,omitempty" jsonschema:"font size in project pixels"`
+	Color        *string  `json:"color,omitempty" jsonschema:"#rrggbb or #rrggbbaa"`
+	Align        *string  `json:"align,omitempty" jsonschema:"left, center or right, for multiple lines"`
+	MaxWidth     *float64 `json:"maxWidth,omitempty" jsonschema:"wrap at this fraction of the picture width"`
+	LineSpacing  *float64 `json:"lineSpacing,omitempty" jsonschema:"multiple of the font size"`
+	OutlineColor *string  `json:"outlineColor,omitempty" jsonschema:"outline color; needs outlineWidth"`
+	OutlineWidth *float64 `json:"outlineWidth,omitempty" jsonschema:"outline width in pixels"`
+	Background   *string  `json:"background,omitempty" jsonschema:"color of a box behind the text"`
+	Padding      *float64 `json:"padding,omitempty" jsonschema:"space between text and box edge in pixels"`
+	ShadowColor  *string  `json:"shadowColor,omitempty" jsonschema:"drop shadow color"`
+	ShadowX      *float64 `json:"shadowX,omitempty" jsonschema:"shadow offset in pixels"`
+	ShadowY      *float64 `json:"shadowY,omitempty" jsonschema:"shadow offset in pixels"`
+	ShadowBlur   *float64 `json:"shadowBlur,omitempty" jsonschema:"shadow softness in pixels"`
+}
+
+func (a StyleArgs) empty() bool { return a == StyleArgs{} }
+
+// apply changes a style. Fonts are stored relative to the project, like assets.
+func (e *edit) applyStyle(s *project.TextStyle, a StyleArgs) error {
+	if a.Font != nil && *a.Font != "" {
+		abs, err := e.eng.Path(*a.Font)
+		if err != nil {
+			return err
+		}
+		s.Font = e.relative(abs)
+	} else if a.Font != nil {
+		s.Font = ""
+	}
+	set(&s.Bold, a.Bold)
+	set(&s.Size, a.Size)
+	set(&s.Color, a.Color)
+	set(&s.Align, a.Align)
+	set(&s.MaxWidth, a.MaxWidth)
+	set(&s.LineSpacing, a.LineSpacing)
+	set(&s.OutlineColor, a.OutlineColor)
+	set(&s.OutlineWidth, a.OutlineWidth)
+	set(&s.Background, a.Background)
+	set(&s.Padding, a.Padding)
+	set(&s.ShadowColor, a.ShadowColor)
+	set(&s.ShadowX, a.ShadowX)
+	set(&s.ShadowY, a.ShadowY)
+	set(&s.ShadowBlur, a.ShadowBlur)
+	return nil
+}
+
+func (e *edit) relative(abs string) string {
+	if rel, err := filepath.Rel(filepath.Dir(e.store.Path), abs); err == nil {
+		abs = rel
+	}
+	return filepath.ToSlash(abs)
+}
+
+// checkText fails early on text the renderer could not draw.
+func (e *edit) checkText(content string, s *project.TextStyle) error {
+	st := project.TextStyle{}
+	if s != nil {
+		st = *s
+	}
+	if st.Font != "" {
+		abs, err := e.eng.within(filepath.Dir(e.store.Path), filepath.FromSlash(st.Font))
+		if err != nil {
+			return err
+		}
+		st.Font = abs
+	}
+	return e.fonts.Check(content, st)
+}
+
+type TitleAddArgs struct {
+	Text     string   `json:"text" jsonschema:"content; line breaks are kept and long lines wrap"`
+	Track    string   `json:"track" jsonschema:"video track id"`
+	At       string   `json:"at,omitempty" jsonschema:"timeline position; default the end of the track"`
+	Duration string   `json:"duration,omitempty" jsonschema:"default 5s"`
+	X        *float64 `json:"x,omitempty" jsonschema:"offset of the text's centre from the picture's centre, pixels, right is positive"`
+	Y        *float64 `json:"y,omitempty" jsonschema:"offset of the text's centre from the picture's centre, pixels, down is positive"`
+	StyleArgs
+	Mode     string `json:"mode,omitempty" jsonschema:"strict (default), overwrite or insert"`
+	ID       string `json:"id,omitempty" jsonschema:"clip id"`
+	Sequence string `json:"sequence,omitempty" jsonschema:"sequence id; default the first"`
+}
+
+type TitleUpdateArgs struct {
+	Clip string  `json:"clip" jsonschema:"title clip id"`
+	Text *string `json:"text,omitempty" jsonschema:"new content"`
+	StyleArgs
+}
 
 type KeyframeAddArgs struct {
 	Clip   string  `json:"clip" jsonschema:"clip id"`
@@ -65,6 +158,70 @@ func (e *edit) animated(clip, param, effect string, create bool) (*project.Clip,
 }
 
 func init() {
+	define("title_add", "Place text on a video track. Move, fade or animate it like any clip.", func(e *edit, a TitleAddArgs) (ClipsResult, error) {
+		t := &project.Text{Content: a.Text}
+		if !a.StyleArgs.empty() {
+			t.Style = &project.TextStyle{}
+			if err := e.applyStyle(t.Style, a.StyleArgs); err != nil {
+				return ClipsResult{}, err
+			}
+		}
+		if strings.TrimSpace(a.Text) == "" {
+			return ClipsResult{}, errs.New(errs.Usage, "the text is empty")
+		}
+		if err := e.checkText(a.Text, t.Style); err != nil {
+			return ClipsResult{}, err
+		}
+		at, err := e.optional(a.At)
+		if err != nil {
+			return ClipsResult{}, err
+		}
+		if a.Duration == "" {
+			a.Duration = "5s"
+		}
+		n, err := e.frames(a.Duration)
+		if err != nil {
+			return ClipsResult{}, err
+		}
+		c, err := e.AddTitle(a.ID, a.Sequence, a.Track, t, at, n, a.Mode)
+		if err != nil {
+			return ClipsResult{}, err
+		}
+		if a.X != nil || a.Y != nil {
+			params := map[string]any{}
+			if a.X != nil {
+				params["x"] = *a.X
+			}
+			if a.Y != nil {
+				params["y"] = *a.Y
+			}
+			c.Effects = append(c.Effects, &project.Effect{ID: e.P.NewID("effect", nil), Type: "transform", Params: params})
+		}
+		return e.views([]*project.Clip{c}, nil)
+	})
+	define("title_update", "Change a title's text or style.", func(e *edit, a TitleUpdateArgs) (ClipsResult, error) {
+		_, c, err := e.unlockedClip(a.Clip)
+		if err != nil {
+			return ClipsResult{}, err
+		}
+		if c.Text == nil {
+			return ClipsResult{}, errs.New(errs.Validation, "clip %s is not a title", c.ID)
+		}
+		set(&c.Text.Content, a.Text)
+		if !a.StyleArgs.empty() {
+			if c.Text.Style == nil {
+				c.Text.Style = &project.TextStyle{}
+			}
+			if err := e.applyStyle(c.Text.Style, a.StyleArgs); err != nil {
+				return ClipsResult{}, err
+			}
+		}
+		if err := e.checkText(c.Text.Content, c.Text.Style); err != nil {
+			return ClipsResult{}, err
+		}
+		return e.views([]*project.Clip{c}, nil)
+	})
+
 	define("keyframe_add", "Animate a parameter: set its value at a time within a clip. Replaces a keyframe at the same frame.", func(e *edit, a KeyframeAddArgs) (EffectResult, error) {
 		n, err := e.frames(a.At)
 		if err != nil {

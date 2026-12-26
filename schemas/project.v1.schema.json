@@ -353,7 +353,6 @@
       "additionalProperties": false,
       "required": [
         "id",
-        "assetId",
         "timelineStartFrames",
         "sourceInFrames",
         "durationFrames"
@@ -395,8 +394,23 @@
           "items": {
             "$ref": "#/$defs/effect"
           }
+        },
+        "text": {
+          "$ref": "#/$defs/text"
         }
-      }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "assetId"
+          ]
+        },
+        {
+          "required": [
+            "text"
+          ]
+        }
+      ]
     },
     "effect": {
       "type": "object",
@@ -486,6 +500,100 @@
         "easing": {
           "type": "string",
           "description": "Toward the next keyframe: linear, hold, ease-in, ease-out, ease-in-out or cubic-bezier(x1,y1,x2,y2)"
+        }
+      }
+    },
+    "textStyle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "font": {
+          "type": "string",
+          "description": "TTF, OTF or TTC file relative to the project"
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "size": {
+          "type": "number",
+          "minimum": 4,
+          "maximum": 2000
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+        },
+        "align": {
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "maxWidth": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1
+        },
+        "lineSpacing": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 5
+        },
+        "outlineColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+        },
+        "outlineWidth": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "background": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+        },
+        "padding": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "shadowColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+        },
+        "shadowX": {
+          "type": "number",
+          "minimum": -500,
+          "maximum": 500
+        },
+        "shadowY": {
+          "type": "number",
+          "minimum": -500,
+          "maximum": 500
+        },
+        "shadowBlur": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    },
+    "text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "content"
+      ],
+      "properties": {
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        },
+        "style": {
+          "$ref": "#/$defs/textStyle"
         }
       }
     }

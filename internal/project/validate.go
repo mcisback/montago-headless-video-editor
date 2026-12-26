@@ -111,11 +111,17 @@ func (p *Project) Problems() []string {
 
 func (p *Project) checkClip(t *Track, c *Clip, add func(string, ...any)) {
 	a := p.Asset(c.AssetID)
-	if a == nil {
+	if c.Text != nil {
+		if t.Type != Video {
+			add("clip %s: a title cannot go on an audio track", c.ID)
+		}
+		if c.Speed != nil {
+			add("clip %s: a title has no speed", c.ID)
+		}
+	} else if a == nil {
 		add("clip %s refers to unknown asset %q", c.ID, c.AssetID)
 		return
-	}
-	if err := Compatible(a, t.Type); err != nil {
+	} else if err := Compatible(a, t.Type); err != nil {
 		add("clip %s: %s", c.ID, err)
 	}
 	if c.TimelineStartFrames < 0 || c.SourceInFrames < 0 || c.DurationFrames < 1 {

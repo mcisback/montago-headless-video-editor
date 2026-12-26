@@ -89,8 +89,10 @@ func (a *app) op(use, name string) *cobra.Command {
 		}
 		return a.apply(cmd, []engine.Call{call})
 	})
-	for i := range op.Args.NumField() {
-		f := op.Args.Field(i)
+	for _, f := range reflect.VisibleFields(op.Args) {
+		if f.Anonymous {
+			continue // its fields follow
+		}
 		field, _, _ := strings.Cut(f.Tag.Get("json"), ",")
 		isPos := false
 		for _, p := range pos {
@@ -147,6 +149,10 @@ func (a *app) apply(cmd *cobra.Command, calls []engine.Call) error {
 
 func describeClip(w io.Writer, c engine.ClipView) {
 	extra := ""
+	source := fmt.Sprintf("%s [%d-%d]", c.Asset, c.SourceIn, c.SourceOut)
+	if c.Text != nil {
+		source = fmt.Sprintf("%q", c.Text.Content)
+	}
 	if c.Speed != nil {
 		extra += " speed " + c.Speed.String()
 	}
@@ -156,7 +162,7 @@ func describeClip(w io.Writer, c engine.ClipView) {
 	if c.Disabled {
 		extra += " disabled"
 	}
-	fmt.Fprintf(w, "%-12s %-4s %s  frames %d-%d  %s [%d-%d]%s\n", c.ID, c.Track, c.Timecode, c.Start, c.End, c.Asset, c.SourceIn, c.SourceOut, extra)
+	fmt.Fprintf(w, "%-12s %-4s %s  frames %d-%d  %s%s\n", c.ID, c.Track, c.Timecode, c.Start, c.End, source, extra)
 }
 
 func describeAsset(w io.Writer, x *project.Asset) {
@@ -234,6 +240,10 @@ func (a *app) clipCmd() *cobra.Command {
 		a.op("move clip", "clip_move"), a.op("remove clip", "clip_remove"), a.op("duplicate clip", "clip_duplicate"),
 		a.op("slip clip", "clip_slip"), a.op("roll clip", "clip_roll"), a.op("slide clip", "clip_slide"), a.op("speed clip speed", "clip_speed"),
 		a.op("update clip", "clip_update"), a.op("link clips...", "clip_link"), a.op("unlink clip", "clip_unlink"))
+}
+
+func (a *app) titleCmd() *cobra.Command {
+	return a.group("title", "Text clips", a.op("add text", "title_add"), a.op("update clip", "title_update"))
 }
 
 func (a *app) keyframeCmd() *cobra.Command {
