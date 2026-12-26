@@ -53,7 +53,7 @@ limits. **Planned**: absent; commands fail with `unsupported`.
 | | SDK effect and plugin registration, OpenTimelineIO, OpenTelemetry | Planned | |
 | Virtual actors | Libraries of the project and the user, versions, pictures, choosing a person from a group picture, packages, permission record | Yes | Offline |
 | | Footage of an actor speaking a text or a recording, with provenance and reuse | Partial | One actor, one picture, head only. `mouth-poses` is tested with every change; Ditto was tested by hand on Apple Silicon, automatically only with a stand-in |
-| | Speech synthesis | Partial | macOS voices, any local program, ElevenLabs. ElevenLabs was tested against its documented interface, not with a real account |
+| | Speech synthesis | Partial | macOS voices, any local program, ElevenLabs. ElevenLabs was tried by hand with a real account; automatic tests use a stand-in |
 | | Provider choice, permission for external services, limit per request | Yes | No total budget or prices |
 | | Body movement, motion transfer, scenes, several actors in a picture, voice cloning | Planned | |
 | Generation | Music, sound effects, pictures, video from text | Planned | |

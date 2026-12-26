@@ -181,8 +181,8 @@ Remaining, in this order:
 - [x] Local transcription with word times; captions from speech; cutting by words and silence
 - [ ] Hosted transcription; speaker separation; correcting a transcript
 - [ ] Text recognition in pictures
-- [~] Speech synthesis: macOS voices, local programs and ElevenLabs (not yet tried with a real
-      account); long texts in parts and authorized voice cloning missing
+- [~] Speech synthesis: macOS voices, local programs and ElevenLabs; long texts in
+      parts and authorized voice cloning missing
 - [ ] Sound effects, music, beat detection
 - [ ] Image and video generation
 - [ ] Declarative production workflows
