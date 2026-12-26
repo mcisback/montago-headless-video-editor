@@ -161,6 +161,26 @@ func TestSpeakText(t *testing.T) {
 	if err != nil || len(tr.Lines) != 2 || tr.Lines[0].Start != 10 || tr.Lines[0].End != 30 {
 		t.Errorf("%+v %v", tr, err)
 	}
+	// Footage that exists needs no permission, because nothing is sent.
+	if _, err := reg.Allow("elevenlabs", false, 0); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := r.eng.Speak(ctx, req, nil); err != nil || !s.Cached || calls != 1 {
+		t.Errorf("%+v %v, %d calls", s, err, calls)
+	}
+	if p, err := r.eng.PlanSpeech(ctx, req); err != nil || len(p.Sends) != 0 {
+		t.Errorf("%+v %v", p, err)
+	}
+	forced := req
+	forced.Force = true
+	_, err = r.eng.Speak(ctx, forced, nil)
+	wantCode(t, err, errs.Forbidden)
+	if calls != 1 {
+		t.Fatal("text was sent without permission")
+	}
+	if _, err := reg.Allow("elevenlabs", true, 100); err != nil {
+		t.Fatal(err)
+	}
 	// Another picture size needs new footage, but not a second paid recording.
 	req.Background = "#ff0000"
 	if s, err := r.eng.Speak(ctx, req, nil); err != nil || s.Cached || calls != 1 {

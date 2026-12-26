@@ -160,12 +160,25 @@ type Choice struct {
 	Provider Provider `json:"-"`
 	ID       string   `json:"provider"`
 	Reason   string   `json:"reason"`
+	// Blocked is why the provider must not or cannot be used now.
+	Blocked error `json:"-"`
 }
 
 // Choose picks a provider. The first preference decides; if it cannot be used, that
 // is an error and not a reason to take another. Without one, the only local
 // provider that is ready is used, and several are a question for the user.
 func (r *Registry) Choose(capability string, prefs []Preference, suits func(Provider) error) (*Choice, error) {
+	c, err := r.Pick(capability, prefs, suits)
+	if err == nil && c.Blocked != nil {
+		return nil, c.Blocked
+	}
+	return c, err
+}
+
+// Pick is Choose for callers that may find the work already done, for which the
+// provider needs neither permission nor a key. They must check Blocked before
+// using the provider.
+func (r *Registry) Pick(capability string, prefs []Preference, suits func(Provider) error) (*Choice, error) {
 	c, err := r.Config()
 	if err != nil {
 		return nil, err
@@ -182,17 +195,21 @@ func (r *Registry) Choose(capability string, prefs []Preference, suits func(Prov
 		if s.Capability != capability {
 			return nil, errs.New(errs.Usage, "provider %s does %s, not %s", s.ID, s.Capability, capability)
 		}
+		var blocked error
 		if s.Cloud && !slices.Contains(c.Allowed, s.ID) {
-			return nil, errs.New(errs.Forbidden, "%s sends data to an external service, which is not allowed", s.Name).
+			blocked = errs.New(errs.Forbidden, "%s sends data to an external service, which is not allowed", s.Name).
 				WithHint("the user can allow it on this computer with: montago provider allow %s", s.ID)
 		}
-		if st := p.Status(); !st.Ready {
-			return nil, errs.New(errs.Unsupported, "%s cannot be used: %s", s.Name, st.Problem).WithHint("%s", st.Hint)
+		if st := p.Status(); blocked == nil && !st.Ready {
+			blocked = errs.New(errs.Unsupported, "%s cannot be used: %s", s.Name, st.Problem).WithHint("%s", st.Hint)
 		}
 		if err := suits(p); err != nil {
+			if blocked != nil {
+				err = blocked
+			}
 			return nil, err
 		}
-		return &Choice{p, s.ID, "chosen by the " + x.From}, nil
+		return &Choice{Provider: p, ID: s.ID, Reason: "chosen by the " + x.From, Blocked: blocked}, nil
 	}
 	var ready []Provider
 	var why []string
@@ -215,7 +232,7 @@ func (r *Registry) Choose(capability string, prefs []Preference, suits func(Prov
 		}
 	}
 	if len(ready) == 1 {
-		return &Choice{ready[0], ready[0].Spec().ID, "the only local provider that is ready"}, nil
+		return &Choice{Provider: ready[0], ID: ready[0].Spec().ID, Reason: "the only local provider that is ready"}, nil
 	}
 	e := errs.New(errs.Unsupported, "no provider for %s is ready", capability).WithHint("set one up as described in the details; provider list shows all")
 	if len(ready) > 1 {

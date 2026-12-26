@@ -177,7 +177,7 @@ func (e *Engine) PlanSpeech(ctx context.Context, r SpeakRequest) (*SpeechPlan, e
 	for k := range p.poses {
 		poses[k] = k
 	}
-	p.Animation, err = reg.Choose(provider.Talking, []provider.Preference{{From: "request", Provider: r.Provider}, {From: "actor", Provider: v.Providers[provider.Talking]}, {From: "project", Provider: pr.Providers[provider.Talking]}},
+	p.Animation, err = reg.Pick(provider.Talking, []provider.Preference{{From: "request", Provider: r.Provider}, {From: "actor", Provider: v.Providers[provider.Talking]}, {From: "project", Provider: pr.Providers[provider.Talking]}},
 		func(x provider.Provider) error {
 			if !x.Spec().AnyFace && v.Face != "human" {
 				return errs.New(errs.Validation, "%s needs a human face, and actor %s has none", x.Spec().Name, v.Name)
@@ -233,9 +233,14 @@ func (e *Engine) PlanSpeech(ctx context.Context, r SpeakRequest) (*SpeechPlan, e
 				continue
 			}
 			if f, err := media.Fingerprint(abs); err == nil && f == a.Media.Fingerprint {
-				p.Existing, p.Output = a.ID, abs
+				p.Existing, p.Output, p.Sends = a.ID, abs, []string{}
 				return p, nil
 			}
+		}
+	}
+	for _, c := range []*provider.Choice{p.Animation, p.Speech} {
+		if c != nil && c.Blocked != nil {
+			return nil, c.Blocked
 		}
 	}
 	// A file at the default path was made from the same inputs.
@@ -299,7 +304,7 @@ func (e *Engine) planText(reg *provider.Registry, pr *project.Project, p *Speech
 		return nil, err
 	}
 	p.Characters = provider.Characters(p.text.Text)
-	p.Speech, err = reg.Choose(provider.Speech, []provider.Preference{{From: "request", Provider: r.SpeechProvider}, {From: "actor", Provider: v.Provider}, {From: "project", Provider: pr.Providers[provider.Speech]}},
+	p.Speech, err = reg.Pick(provider.Speech, []provider.Preference{{From: "request", Provider: r.SpeechProvider}, {From: "actor", Provider: v.Provider}, {From: "project", Provider: pr.Providers[provider.Speech]}},
 		func(x provider.Provider) error {
 			if x.Spec().Paid && p.Characters > c.MaxCharacters {
 				return errs.New(errs.Forbidden, "the text has %d characters; at most %d may be sent to a paid service at once", p.Characters, c.MaxCharacters).
