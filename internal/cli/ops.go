@@ -301,7 +301,7 @@ func (a *app) captionCmd() *cobra.Command {
 }
 
 func (a *app) audioCmd() *cobra.Command {
-	return a.group("audio", "Master audio settings", a.op("normalize", "audio_normalize"), a.op("master-gain gainDb", "audio_master_gain"))
+	return a.group("audio", "Balance and master the mix", a.op("duck tracks...", "audio_duck"), a.op("normalize", "audio_normalize"), a.op("master-gain gainDb", "audio_master_gain"))
 }
 
 func (a *app) markerCmd() *cobra.Command {

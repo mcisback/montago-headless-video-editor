@@ -184,6 +184,9 @@ func AnimatableOwner(kind, param string) (Spec, bool) {
 	var found Spec
 	n := 0
 	for _, s := range catalogue {
+		if s.Type == "duck" {
+			continue // written by an operation, not by hand
+		}
 		if p, ok := s.param(param); ok && p.Animatable && s.Kind == kind {
 			found = s
 			n++

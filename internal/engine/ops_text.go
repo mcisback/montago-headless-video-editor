@@ -213,6 +213,9 @@ func (e *edit) animated(clip, param, effect string, create bool) (*project.Clip,
 	}
 	var found []*project.Effect
 	for _, fx := range c.Effects {
+		if fx.Type == "duck" && effect == "" {
+			continue // audio_duck writes it, and would replace manual changes
+		}
 		spec, _ := effects.Lookup(fx.Type)
 		has := slices.ContainsFunc(spec.Params, func(p effects.Param) bool { return p.Name == param && p.Animatable })
 		if effect == fx.ID || effect == "" && has {
@@ -367,6 +370,9 @@ func init() {
 		}
 		copied := false
 		for _, fx := range src.Effects {
+			if fx.Type == "duck" {
+				continue // it belongs to the clip's position on the timeline
+			}
 			names := make([]string, 0, len(fx.Keyframes))
 			for name := range fx.Keyframes {
 				names = append(names, name)

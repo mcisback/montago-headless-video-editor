@@ -28,7 +28,7 @@ type app struct {
 // "unsupported" error instead of "unknown command".
 var planned = map[string]string{
 	"media proxy": "Phase 4", "media waveform": "Phase 4",
-	"audio duck": "Phase 4", "timeline import": "Phase 5", "timeline export": "Phase 5", "plugin": "Phase 5", "ai": "Phase 6", "workflow": "Phase 6",
+	"timeline import": "Phase 5", "timeline export": "Phase 5", "plugin": "Phase 5", "ai": "Phase 6", "workflow": "Phase 6",
 }
 
 // Run executes the CLI and returns the process exit code. Results go to stdout;

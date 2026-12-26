@@ -53,6 +53,8 @@ type (
 
 	RemoveRanges      = engine.RemoveRangesArgs
 	RemoveSilence     = engine.RemoveSilenceArgs
+	AudioDuck         = engine.AudioDuckArgs
+	Ducked            = engine.AudioDuckResult
 	RemoveWords       = engine.RemoveWordsArgs
 	CaptionFromSpeech = engine.CaptionFromSpeechArgs
 	Removed           = engine.RemovedResult
@@ -232,6 +234,11 @@ func (p *Project) AddTransition(ctx context.Context, a TransitionAdd) (*Transiti
 func (p *Project) NormalizeAudio(ctx context.Context, a AudioNormalize) error {
 	_, err := one[*project.Master](ctx, p, "audio_normalize", a)
 	return err
+}
+
+// DuckAudio lowers music while there is a voice. Repeat it after changing either.
+func (p *Project) DuckAudio(ctx context.Context, a AudioDuck) (Ducked, error) {
+	return one[Ducked](ctx, p, "audio_duck", a)
 }
 
 func (p *Project) Undo() (*StepResult, error) { return p.eng.Undo(p.path) }

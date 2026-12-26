@@ -97,8 +97,13 @@ func heard(s *project.Sequence, names, except []string) ([]*project.Track, error
 // silences finds where all tracks play a clip without any of them making a sound.
 // Stretches without a clip do not count: nothing was recorded there.
 func (e *edit) silences(tracks []*project.Track, db float64) ([]timeline.Span, error) {
+	covered, sound, err := e.listen(tracks, db)
+	return timeline.Subtract(covered, sound), err
+}
+
+// listen finds where tracks play a clip, and where one of them makes a sound.
+func (e *edit) listen(tracks []*project.Track, db float64) (covered, sound []timeline.Span, err error) {
 	fps := e.P.Settings.FrameRate
-	var covered, sound []timeline.Span
 	for _, t := range tracks {
 		for _, c := range t.Clips {
 			a := e.P.Asset(c.AssetID)
@@ -107,11 +112,11 @@ func (e *edit) silences(tracks []*project.Track, db float64) ([]timeline.Span, e
 			}
 			abs, err := e.eng.assetPath(e.store, a)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			an, err := e.eng.analyze(e.ctx, &e.store, abs, fps, media.AnalyzeOptions{Kinds: []string{"silence"}, SilenceDb: db, MinSeconds: 0.1})
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			whole := timeline.Span{Start: c.TimelineStartFrames, End: c.End()}
 			var quiet []timeline.Span
@@ -122,7 +127,7 @@ func (e *edit) silences(tracks []*project.Track, db float64) ([]timeline.Span, e
 			sound = append(sound, timeline.Subtract([]timeline.Span{whole}, quiet)...)
 		}
 	}
-	return timeline.Subtract(covered, sound), nil
+	return covered, sound, nil
 }
 
 func init() {

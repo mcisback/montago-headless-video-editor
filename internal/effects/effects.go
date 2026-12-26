@@ -120,6 +120,7 @@ var catalogue = []Spec{
 		integer("inFrames", 0, 0, maxFrames, "Fade-in length"), integer("outFrames", 0, 0, maxFrames, "Fade-out length"),
 	}},
 	{Type: "gain", Kind: Audio, Description: "Change level.", Params: []Param{anim("db", 0, -96, 36, "Decibels")}},
+	{Type: "duck", Kind: Audio, Unique: true, Description: "Change level under a voice. Written by audio_duck, which replaces it.", Params: []Param{anim("db", 0, -96, 36, "Decibels, added to those of gain")}},
 	{Type: "pan", Kind: Audio, Description: "Stereo balance.", Params: []Param{num("position", 0, -1, 1, "-1 left, 1 right")}},
 	{Type: "audio-fade", Kind: Audio, Unique: true, Description: "Fade level at the clip's start and end.", Params: []Param{
 		integer("inFrames", 0, 0, maxFrames, "Fade-in length"), integer("outFrames", 0, 0, maxFrames, "Fade-out length"),

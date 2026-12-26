@@ -848,7 +848,7 @@ func tempo(speed float64) []string {
 
 func audioEffect(typ string, num func(string) float64) []string {
 	switch typ {
-	case "gain":
+	case "gain", "duck":
 		return []string{"volume=" + fnum(num("db")) + "dB"}
 	case "pan":
 		p := num("position")
@@ -897,7 +897,7 @@ func (c *compiler) audioItem(it AudioItem) string {
 	}
 	for _, e := range it.Effects {
 		v := c.plan.effectValues(e)
-		if keys := v.Keys("db"); e.Type == "gain" && keys != nil {
+		if keys := v.Keys("db"); keys != nil {
 			f = append(f, c.animatedGain(it, keys)...)
 			continue
 		}
