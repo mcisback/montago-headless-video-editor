@@ -178,6 +178,9 @@ func list(a *app, short string, specs func() []effects.Spec) *cobra.Command {
 					} else if p.Values != nil {
 						rng = ", " + strings.Join(p.Values, "|")
 					}
+					if p.Animatable {
+						rng += ", animatable"
+					}
 					fmt.Fprintf(w, "    %-14s %s (default %v%s)\n", p.Name, p.Description, p.Default, rng)
 				}
 			}

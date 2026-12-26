@@ -27,7 +27,7 @@ type app struct {
 // planned names commands from the roadmap, so that using one gives a clear
 // "unsupported" error instead of "unknown command".
 var planned = map[string]string{
-	"keyframe": "Phase 4", "caption": "Phase 4", "media proxy": "Phase 4", "media thumbnail": "Phase 4", "media waveform": "Phase 4",
+	"caption": "Phase 4", "media proxy": "Phase 4", "media thumbnail": "Phase 4", "media waveform": "Phase 4",
 	"audio duck": "Phase 4", "timeline import": "Phase 5", "timeline export": "Phase 5", "plugin": "Phase 5", "ai": "Phase 6", "workflow": "Phase 6",
 }
 
@@ -85,7 +85,7 @@ func usage(err error) error {
 
 func (a *app) root() *cobra.Command {
 	root := a.group("montago", "Headless non-linear video editor",
-		a.projectCmd(), a.mediaCmd(), a.timelineCmd(), a.trackCmd(), a.clipCmd(), a.effectCmd(), a.transitionCmd(),
+		a.projectCmd(), a.mediaCmd(), a.timelineCmd(), a.trackCmd(), a.clipCmd(), a.effectCmd(), a.keyframeCmd(), a.transitionCmd(),
 		a.audioCmd(), a.markerCmd(), a.renderCmd(), a.transactionCmd(), a.mcpCmd(), a.doctorCmd())
 	root.Version = engine.Version
 	root.SilenceErrors, root.SilenceUsage = true, true
@@ -100,7 +100,7 @@ Exit codes: 0 success, 1 internal, 2 usage, 3 validation, 4 not found,
 	f.StringVar(&a.project, "project", "", "project file or directory (default ./montago.json)")
 	f.StringVarP(&a.dir, "directory", "C", ".", "resolve relative paths from this directory")
 	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
-		// "montago keyframe add x --at 0s": report the command, not its flag.
+		// "montago ai tts generate --voice x": report the command, not its flag.
 		if args := c.Flags().Args(); c.HasSubCommands() && len(args) > 0 {
 			return unknown(c, args)
 		}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -210,40 +211,45 @@ func Commands(t *ffmpeg.Tools, p *Plan, o Output) ([][]string, error) {
 	var out [][]string
 	var gain *float64
 	if p.Loudness != nil && len(p.Audio) > 0 && pr.AudioEncoder != "" {
-		m, _ := measureArgs(p)
-		out, gain = append(out, m), new(float64)
+		out, gain = append(out, measureArgs(p).args), new(float64)
 	}
-	args, filters, err := encodeArgs(p, o, pr, gain)
+	inv, err := encodeArgs(p, o, pr, gain)
 	if err != nil {
 		return nil, err
 	}
-	if err := t.RequireFilters(sorted(filters)...); err != nil {
+	if err := t.RequireFilters(sorted(inv.filters)...); err != nil {
 		return nil, err
 	}
-	return append(out, append(args, "file:"+o.Path)), nil
+	return append(out, append(inv.args, "file:"+o.Path)), nil
 }
 
-// spill moves a long filter graph to a file, because argument vectors are limited
-// (32 KiB in total on Windows).
-func spill(t *ffmpeg.Tools, args []string) ([]string, func(), error) {
-	i := slices.Index(args, "-filter_complex")
-	if i < 0 || len(args[i+1]) < 8000 {
-		return args, func() {}, nil
+// workdir writes an invocation's files to a new temporary directory. Long filter
+// graphs go there too, because argument vectors are limited (32 KiB in total on
+// Windows).
+func workdir(t *ffmpeg.Tools, inv *invocation) (dir string, args []string, clean func(), err error) {
+	if err := t.RequireFilters(sorted(inv.filters)...); err != nil {
+		return "", nil, nil, err
 	}
-	f, err := os.CreateTemp("", "montago-graph-*.txt")
-	if err != nil {
-		return nil, nil, err
+	if dir, err = os.MkdirTemp("", "montago-render-"); err != nil {
+		return "", nil, nil, err
 	}
-	_, err = f.WriteString(args[i+1])
-	if cerr := f.Close(); err == nil {
-		err = cerr
+	clean = func() { os.RemoveAll(dir) }
+	args = slices.Clone(inv.args)
+	files := maps.Clone(inv.files)
+	if i := slices.Index(args, "-filter_complex"); i >= 0 && len(args[i+1]) > 8000 {
+		files["graph.txt"] = []byte(args[i+1])
+		args[i], args[i+1] = "-/filter_complex", "graph.txt"
+		if v := t.Major(); v > 0 && v < 7 {
+			args[i] = "-filter_complex_script"
+		}
 	}
-	args = slices.Clone(args)
-	args[i], args[i+1] = "-/filter_complex", f.Name()
-	if v := t.Major(); v > 0 && v < 7 {
-		args[i] = "-filter_complex_script"
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+			clean()
+			return "", nil, nil, err
+		}
 	}
-	return args, func() { os.Remove(f.Name()) }, err
+	return dir, args, clean, nil
 }
 
 func sorted(m map[string]bool) []string {
@@ -269,17 +275,14 @@ func Run(ctx context.Context, t *ffmpeg.Tools, p *Plan, o Output, report func(Pr
 	var gain *float64
 	if p.Loudness != nil && len(p.Audio) > 0 && pr.AudioEncoder != "" {
 		report(Progress{Stage: "measure", Frames: p.Frames})
-		args, filters := measureArgs(p)
-		if err := t.RequireFilters(sorted(filters)...); err != nil {
-			return nil, err
-		}
-		args, clean, err := spill(t, args)
+		inv := measureArgs(p)
+		dir, args, clean, err := workdir(t, &inv)
 		if err != nil {
 			return nil, err
 		}
 		defer clean()
 		var log bytes.Buffer
-		if err := ffmpeg.Exec(ctx, t.FFmpeg, args, nil, &log); err != nil {
+		if err := ffmpeg.ExecIn(ctx, dir, t.FFmpeg, args, nil, &log); err != nil {
 			return nil, err
 		}
 		if m := media.ParseLoudness(log.String()); m.IntegratedLufs != nil {
@@ -289,11 +292,8 @@ func Run(ctx context.Context, t *ffmpeg.Tools, p *Plan, o Output, report func(Pr
 			warnings = append(warnings, "the mix is silent; loudness was not normalized")
 		}
 	}
-	args, filters, err := encodeArgs(p, o, pr, gain)
+	inv, err := encodeArgs(p, o, pr, gain)
 	if err != nil {
-		return nil, err
-	}
-	if err := t.RequireFilters(sorted(filters)...); err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(filepath.Dir(o.Path), 0o755); err != nil {
@@ -308,13 +308,14 @@ func Run(ctx context.Context, t *ffmpeg.Tools, p *Plan, o Output, report func(Pr
 	partial := f.Name()
 	f.Close()
 	defer os.Remove(partial)
-	args, clean, err := spill(t, append([]string{"-y"}, append(args, "file:"+partial)...))
+	inv.args = append([]string{"-y"}, append(inv.args, "file:"+partial)...)
+	dir, args, clean, err := workdir(t, inv)
 	if err != nil {
 		return nil, err
 	}
 	defer clean()
 	total := float64(rational.Round(micros(rational.Seconds(p.Frames, p.Settings.FrameRate))))
-	err = t.RunProgress(ctx, args, func(frame, us int64) {
+	err = t.RunProgress(ctx, dir, args, func(frame, us int64) {
 		pct := 100 * float64(us) / total
 		if pr.VideoEncoder != "" {
 			pct = 100 * float64(frame) / float64(p.Frames)

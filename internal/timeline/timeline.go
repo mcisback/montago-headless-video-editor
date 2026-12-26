@@ -6,9 +6,11 @@ package timeline
 
 import (
 	"fmt"
+	"math/big"
 	"slices"
 	"sort"
 
+	"github.com/mcisback/montago-headless-video-editor/internal/effects"
 	"github.com/mcisback/montago-headless-video-editor/internal/errs"
 	"github.com/mcisback/montago-headless-video-editor/internal/project"
 	"github.com/mcisback/montago-headless-video-editor/internal/rational"
@@ -148,6 +150,7 @@ func trimHead(c *project.Clip, n int64) {
 	c.SourceInFrames += c.SourceFrames(n)
 	c.TimelineStartFrames += n
 	c.DurationFrames -= n
+	c.ShiftKeyframes(-n)
 }
 
 func clone(c *project.Clip) *project.Clip {
@@ -158,7 +161,17 @@ func clone(c *project.Clip) *project.Clip {
 		for k, v := range fx.Params {
 			params[k] = v
 		}
-		d.Effects = append(d.Effects, &project.Effect{Type: fx.Type, Params: params})
+		var keys map[string][]*effects.Keyframe
+		for name, list := range fx.Keyframes {
+			if keys == nil {
+				keys = map[string][]*effects.Keyframe{}
+			}
+			for _, k := range list {
+				kk := *k
+				keys[name] = append(keys[name], &kk)
+			}
+		}
+		d.Effects = append(d.Effects, &project.Effect{Type: fx.Type, Params: params, Keyframes: keys})
 	}
 	return &d
 }
@@ -688,6 +701,19 @@ func (e *Editor) SetSpeed(id string, speed rational.Rational, ripple, unlinked b
 		dur := max(1, rational.Floor(rational.Quo(src, speed.Rat())))
 		if ripple {
 			shift(m.t, end, dur-c.DurationFrames)
+		}
+		for _, fx := range c.Effects { // animation stays on the content
+			for name, keys := range fx.Keyframes {
+				scaled := keys[:0]
+				for _, k := range keys {
+					k.Frame = rational.Round(big.NewRat(k.Frame*dur, c.DurationFrames))
+					if n := len(scaled); n > 0 && scaled[n-1].Frame == k.Frame {
+						scaled = scaled[:n-1] // speeding up merged two keyframes
+					}
+					scaled = append(scaled, k)
+				}
+				fx.Keyframes[name] = scaled
+			}
 		}
 		c.DurationFrames = dur
 		c.Speed = &speed

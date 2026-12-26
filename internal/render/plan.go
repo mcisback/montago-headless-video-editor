@@ -215,5 +215,5 @@ func planAudio(plan *Plan, t *project.Track, joins map[string]*project.Transitio
 // effectValues reads the parameters of a validated effect.
 func (p *Plan) effectValues(e *project.Effect) effects.Values {
 	s, _ := effects.Lookup(e.Type)
-	return s.Values(e.Params)
+	return s.Values(e.Params).Animate(e.Keyframes)
 }

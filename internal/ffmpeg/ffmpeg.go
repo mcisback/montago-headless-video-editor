@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -35,6 +36,10 @@ type Tools struct {
 func Find() *Tools {
 	get := func(env, name string) string {
 		if v := os.Getenv(env); v != "" {
+			// Renders run in another directory, so a relative path must be fixed now.
+			if abs, err := filepath.Abs(v); err == nil && strings.ContainsAny(v, `/\`) {
+				return abs
+			}
 			return v
 		}
 		return name
@@ -55,7 +60,13 @@ func (t *tail) Write(p []byte) (int, error) {
 
 // Exec runs a binary, streaming stdout and stderr to the given writers.
 func Exec(ctx context.Context, bin string, args []string, stdout, stderr io.Writer) error {
+	return ExecIn(ctx, "", bin, args, stdout, stderr)
+}
+
+// ExecIn is Exec with a working directory.
+func ExecIn(ctx context.Context, dir, bin string, args []string, stdout, stderr io.Writer) error {
 	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Dir = dir
 	if runtime.GOOS != "windows" {
 		// Interrupt lets FFmpeg close files; WaitDelay kills it if it hangs.
 		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
@@ -96,7 +107,7 @@ func Input(path string, opts ...string) []string {
 
 // RunProgress runs ffmpeg and reports the number of output frames and the output
 // time in microseconds as it advances.
-func (t *Tools) RunProgress(ctx context.Context, args []string, report func(frame, micros int64)) error {
+func (t *Tools) RunProgress(ctx context.Context, dir string, args []string, report func(frame, micros int64)) error {
 	pr, pw := io.Pipe()
 	done := make(chan struct{})
 	go func() {
@@ -117,7 +128,7 @@ func (t *Tools) RunProgress(ctx context.Context, args []string, report func(fram
 		}
 		io.Copy(io.Discard, pr)
 	}()
-	err := Exec(ctx, t.FFmpeg, append([]string{"-progress", "pipe:1"}, args...), pw, nil)
+	err := ExecIn(ctx, dir, t.FFmpeg, append([]string{"-progress", "pipe:1"}, args...), pw, nil)
 	pw.Close()
 	<-done
 	return err

@@ -78,6 +78,8 @@ func TestSpecificationWorkflow(t *testing.T) {
 	ok(t, dir, "clip", "split", "clip_001", "--at", "5s")
 	ok(t, dir, "clip", "move", "clip_001", "--at", "10s", "--ripple")
 	ok(t, dir, "effect", "add", "clip_001", "color-correction", "--params", `{"exposure":0.5,"saturation":1.2}`)
+	ok(t, dir, "keyframe", "add", "clip_001", "opacity", "--at", "0s", "--value", "0")
+	ok(t, dir, "keyframe", "add", "clip_001", "opacity", "--at", "1s", "--value", "1")
 	ok(t, dir, "transition", "add", "clip_001", "clip_002", "--type", "dissolve", "--duration", "500ms")
 	ok(t, dir, "audio", "normalize", "--target-lufs", "-14")
 	ok(t, dir, "clip", "add", "footage.mp4", "--track", "A1", "--at", "10s", "--duration", "5s")
@@ -109,10 +111,9 @@ func TestSpecificationWorkflow(t *testing.T) {
 	fails(t, dir, 5, "conflict", "render", "--output", "footage.mp4", "--overwrite")
 
 	// The parts of the specified workflow that are not built say so.
-	fails(t, dir, 8, "unsupported", "keyframe", "add", "clip_001", "opacity", "--at", "0s", "--value", "0")
 	fails(t, dir, 8, "unsupported", "caption", "import", "subtitles.srt")
 	fails(t, dir, 8, "unsupported", "media", "proxy", "footage.mp4")
-	fails(t, dir, 8, "unsupported", "ai", "providers", "list")
+	fails(t, dir, 8, "unsupported", "ai", "tts", "generate", "--provider", "elevenlabs")
 }
 
 func TestErrorsAndDryRun(t *testing.T) {

@@ -414,6 +414,17 @@
         "params": {
           "type": "object",
           "description": "Checked against the effect catalogue: montago effect list"
+        },
+        "keyframes": {
+          "type": "object",
+          "description": "Per parameter, ordered by frame; replaces the value in params",
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/keyframe"
+            }
+          }
         }
       }
     },
@@ -452,6 +463,29 @@
             "end"
           ],
           "description": "Position relative to the cut; default center"
+        }
+      }
+    },
+    "keyframe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "frame",
+        "value"
+      ],
+      "properties": {
+        "frame": {
+          "type": "integer",
+          "minimum": -1000000000,
+          "maximum": 1000000000,
+          "description": "Relative to the clip's start"
+        },
+        "value": {
+          "type": "number"
+        },
+        "easing": {
+          "type": "string",
+          "description": "Toward the next keyframe: linear, hold, ease-in, ease-out, ease-in-out or cubic-bezier(x1,y1,x2,y2)"
         }
       }
     }

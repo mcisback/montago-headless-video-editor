@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"strings"
 
+	"github.com/mcisback/montago-headless-video-editor/internal/effects"
 	"github.com/mcisback/montago-headless-video-editor/internal/rational"
 )
 
@@ -128,6 +129,8 @@ type Effect struct {
 	ID     string         `json:"id,omitempty"`
 	Type   string         `json:"type"`
 	Params map[string]any `json:"params,omitempty"`
+	// Keyframes replace the parameters they name.
+	Keyframes map[string][]*effects.Keyframe `json:"keyframes,omitempty"`
 }
 
 const (
@@ -165,6 +168,17 @@ func (c *Clip) End() int64 { return c.TimelineStartFrames + c.DurationFrames }
 func (p *Project) Unbounded(c *Clip) bool {
 	a := p.Asset(c.AssetID)
 	return a != nil && a.Type == Image
+}
+
+// ShiftKeyframes moves all animation relative to the clip's start.
+func (c *Clip) ShiftKeyframes(by int64) {
+	for _, e := range c.Effects {
+		for _, keys := range e.Keyframes {
+			for _, k := range keys {
+				k.Frame += by
+			}
+		}
+	}
 }
 
 func (c *Clip) SpeedRat() *big.Rat {

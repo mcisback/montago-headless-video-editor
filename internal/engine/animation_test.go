@@ -1,6 +1,165 @@
 package engine
 
-import "testing"
+import (
+	"fmt"
+	"math"
+	"testing"
+
+	"github.com/mcisback/montago-headless-video-editor/internal/effects"
+)
+
+// column finds the first and last column of a row brighter than a threshold.
+func span(f []byte, y int) (first, last int) {
+	first = -1
+	for x := range tw {
+		if pixel(f, x, y)[0] > 128 {
+			if first < 0 {
+				first = x
+			}
+			last = x
+		}
+	}
+	return
+}
+
+func (r *rig) key(clip, param string, frame int, value float64, easing string) {
+	r.t.Helper()
+	r.do("keyframe_add", KeyframeAddArgs{Clip: clip, Param: param, At: fmt.Sprintf("%df", frame), Value: value, Easing: easing})
+}
+
+// Every frame of an animated position and size must match the curve. The source
+// runs at 24 fps so that repeated frames animate too.
+func TestAnimatedGeometryIsFrameAccurate(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, "30")
+	r.ffmpeg("-f", "lavfi", "-i", "color=c=white:s=40x40:r=24:d=4,format=gbrp", "-c:v", "ffv1", "box.mkv")
+	r.do("media_import", MediaImportArgs{Paths: []string{"box.mkv"}})
+	r.do("track_add", TrackAddArgs{Type: "video"})
+	r.do("clip_add", ClipAddArgs{Asset: "box.mkv", Track: "V1", Duration: "60f"})
+	r.do("effect_add", EffectAddArgs{Clip: "clip_001", Type: "transform", Params: map[string]any{"fit": "none"}})
+	r.key("clip_001", "x", 0, -100, "ease-in-out")
+	r.key("clip_001", "x", 40, 100, "hold")
+	r.key("clip_001", "x", 50, 0, "")
+	r.key("clip_001", "scale", 10, 1, "")
+	r.key("clip_001", "scale", 30, 2, "")
+	spec, _ := effects.Lookup("transform")
+	verify := func(what string, frames [][]byte, offset int) {
+		t.Helper()
+		p, _, _ := r.eng.Load("")
+		v := spec.Values(nil).Animate(p.Sequences[0].Tracks[0].Clips[0].Effects[0].Keyframes)
+		for i, f := range frames {
+			at := v.At(float64(i + offset))
+			w := int(math.Round(40 * at.Num("scale")))
+			x := int(math.Round(float64(tw-w)/2 + at.Num("x")))
+			if a, b := span(f, th/2); a != x || b != x+w-1 {
+				t.Fatalf("%s: frame %d spans %d-%d, want %d-%d", what, i, a, b, x, x+w-1)
+			}
+		}
+	}
+	full := r.rgb(r.render("", ""))
+	if len(full) != 60 {
+		t.Fatalf("%d frames", len(full))
+	}
+	verify("full", full, 0)
+	verify("range", r.rgb(r.render("17f", "45f")), 17)
+
+	// Trimming the head keeps the animation on the content.
+	r.do("clip_trim", ClipTrimArgs{Clip: "clip_001", In: "12f", Ripple: true})
+	verify("trimmed", r.rgb(r.render("", "")), 0)
+	for i, f := range r.rgb(r.render("", "")) {
+		a, b := span(f, th/2)
+		if c, d := span(full[i+12], th/2); a != c || b != d {
+			t.Fatalf("frame %d moved after trimming", i)
+		}
+	}
+}
+
+// Animation with constant values must look exactly like no animation.
+func TestConstantAnimationEqualsStatic(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, "30")
+	r.ffmpeg("-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=1,format=gbrp", "-c:v", "ffv1", "s.mkv")
+	r.do("media_import", MediaImportArgs{Paths: []string{"s.mkv"}})
+	r.do("track_add", TrackAddArgs{Type: "video"})
+	r.do("clip_add", ClipAddArgs{Asset: "s.mkv", Track: "V1", Duration: "5f"})
+	r.do("effect_add", EffectAddArgs{Clip: "clip_001", Type: "color-correction", ID: "cc", Params: map[string]any{"exposure": 0.4, "gamma": 1.3, "saturation": 0.6}})
+	r.do("effect_add", EffectAddArgs{Clip: "clip_001", Type: "blur", ID: "blur", Params: map[string]any{"radius": 2}})
+	r.do("effect_add", EffectAddArgs{Clip: "clip_001", Type: "transform", Params: map[string]any{"scale": 0.7, "x": 30, "y": -90, "opacity": 0.5}})
+	want := r.rgb(r.render("", ""))
+	for p, v := range map[string]float64{"exposure": 0.4, "gamma": 1.3, "saturation": 0.6, "radius": 2, "scale": 0.7, "x": 30, "y": -90, "opacity": 0.5} {
+		r.key("clip_001", p, 0, v, "")
+	}
+	for i, f := range r.rgb(r.render("", "")) {
+		for j := range f {
+			if d := int(f[j]) - int(want[i][j]); d > 1 || d < -1 {
+				t.Fatalf("frame %d, byte %d: %d, want %d", i, j, f[j], want[i][j])
+			}
+		}
+	}
+}
+
+func TestAnimatedColorOpacityRotation(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, "30")
+	r.color("grey.mkv", "0x808080", 2)
+	r.do("media_import", MediaImportArgs{Paths: []string{"grey.mkv"}})
+	r.do("track_add", TrackAddArgs{Type: "video"})
+	r.do("clip_add", ClipAddArgs{Asset: "grey.mkv", Track: "V1", Duration: "30f"})
+	r.key("clip_001", "opacity", 0, 0, "")
+	r.key("clip_001", "opacity", 20, 1, "")
+	r.key("clip_001", "brightness", 20, 0, "hold")
+	r.key("clip_001", "brightness", 25, 0.2, "")
+	for i, f := range r.rgb(r.render("", "")) {
+		want := 128 * math.Min(1, float64(i)/20)
+		if i >= 25 {
+			want = 179
+		}
+		near(t, fmt.Sprintf("level at frame %d", i), float64(pixel(f, 160, 90)[0]), want, 2)
+	}
+	r.key("clip_001", "opacity", 0, 1, "")
+	r.do("effect_add", EffectAddArgs{Clip: "clip_001", Type: "crop", Params: map[string]any{"top": 0.45, "bottom": 0.45}})
+	r.key("clip_001", "rotation", 0, 0, "")
+	r.key("clip_001", "rotation", 18, 90, "")
+	f := r.rgb(r.render("", ""))
+	if pixel(f[0], 20, 90)[0] < 100 || pixel(f[0], 160, 20)[0] > 5 {
+		t.Error("frame 0 should be a horizontal bar")
+	}
+	if pixel(f[18], 20, 90)[0] > 5 || pixel(f[18], 160, 20)[0] < 100 {
+		t.Error("frame 18 should be a vertical bar")
+	}
+	if pixel(f[9], 160+50, 90+50)[0] < 100 || pixel(f[9], 160-50, 90+50)[0] > 5 {
+		t.Error("frame 9 should lean clockwise")
+	}
+}
+
+func TestAnimatedGain(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, "30")
+	r.ffmpeg("-f", "lavfi", "-i", "aevalsrc='0.5':s=48000:d=5", "-c:a", "pcm_f32le", "dc.wav")
+	r.do("media_import", MediaImportArgs{Paths: []string{"dc.wav"}})
+	r.do("track_add", TrackAddArgs{Type: "audio"})
+	r.do("clip_add", ClipAddArgs{Asset: "dc.wav", Track: "A1", In: "1s", Duration: "3s", At: "10f"})
+	r.key("clip_001", "db", 0, -40, "")
+	r.key("clip_001", "db", 30, 0, "hold")
+	r.key("clip_001", "db", 60, -20, "ease-out")
+	r.key("clip_001", "db", 90, -6, "")
+	p, _, _ := r.eng.Load("")
+	keys := p.Sequences[0].Tracks[0].Clips[0].Effects[0].Keyframes["db"]
+	s := r.samples(r.render("", ""))
+	if len(s) != 160000 {
+		t.Fatalf("%d samples", len(s))
+	}
+	for i := 16000; i < len(s); i += 777 {
+		frame := float64(i-16000) / 1600
+		if math.Abs(frame-60) < 0.1 {
+			continue // the step lasts up to one 32 sample block
+		}
+		want := 0.5 * math.Pow(10, effects.Eval(keys, frame)/20)
+		if got := float64(s[i][0]); math.Abs(20*math.Log10(got/want)) > 0.1 {
+			t.Fatalf("sample %d: %.5f, want %.5f", i, got, want)
+		}
+	}
+}
 
 func TestStillsExtendAtTheHead(t *testing.T) {
 	t.Parallel()

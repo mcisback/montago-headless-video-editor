@@ -144,6 +144,9 @@ func (p *Project) checkClip(t *Track, c *Clip, add func(string, ...any)) {
 		if err := spec.CheckParams(e.Params); err != nil {
 			add("clip %s: %s", c.ID, err)
 		}
+		if err := spec.CheckKeyframes(e.Keyframes); err != nil {
+			add("clip %s: %s", c.ID, err)
+		}
 		if e.Type == "crop" {
 			v := spec.Values(e.Params)
 			if v.Num("left")+v.Num("right") > 0.95 || v.Num("top")+v.Num("bottom") > 0.95 {

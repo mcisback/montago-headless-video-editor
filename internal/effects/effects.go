@@ -26,6 +26,8 @@ type Param struct {
 	Max         *float64 `json:"max,omitempty"`
 	Values      []string `json:"values,omitempty"`
 	Description string   `json:"description"`
+	// Animatable parameters accept keyframes.
+	Animatable bool `json:"animatable,omitempty"`
 }
 
 // Spec describes an effect or a transition.
@@ -40,6 +42,13 @@ type Spec struct {
 
 func num(name string, def, lo, hi float64, desc string) Param {
 	return Param{Name: name, Type: "number", Default: def, Min: &lo, Max: &hi, Description: desc}
+}
+
+// anim is num for a parameter that accepts keyframes.
+func anim(name string, def, lo, hi float64, desc string) Param {
+	p := num(name, def, lo, hi, desc)
+	p.Animatable = true
+	return p
 }
 func integer(name string, def, lo, hi float64, desc string) Param {
 	p := num(name, def, lo, hi, desc)
@@ -58,11 +67,11 @@ const maxFrames = 1e7
 var catalogue = []Spec{
 	{Type: "transform", Kind: Video, Unique: true, Description: "Fit, scale, rotate, position and fade the picture. Always applied after the other effects.", Params: []Param{
 		enum("fit", "contain", "How the source fills the canvas before scale", "contain", "cover", "stretch", "none"),
-		num("scale", 1, 0.01, 20, "Uniform scale after fitting"),
-		num("x", 0, -20000, 20000, "Offset of the picture centre from the canvas centre, project pixels, right is positive"),
-		num("y", 0, -20000, 20000, "Offset of the picture centre from the canvas centre, project pixels, down is positive"),
-		num("rotation", 0, -360, 360, "Clockwise rotation in degrees about the centre"),
-		num("opacity", 1, 0, 1, "Opacity"),
+		anim("scale", 1, 0.01, 20, "Uniform scale after fitting"),
+		anim("x", 0, -20000, 20000, "Offset of the picture centre from the canvas centre, project pixels, right is positive"),
+		anim("y", 0, -20000, 20000, "Offset of the picture centre from the canvas centre, project pixels, down is positive"),
+		anim("rotation", 0, -360, 360, "Clockwise rotation in degrees about the centre"),
+		anim("opacity", 1, 0, 1, "Opacity"),
 	}},
 	{Type: "crop", Kind: Video, Description: "Remove a fraction of the picture from each edge.", Params: []Param{
 		num("left", 0, 0, 0.95, "Fraction of width"), num("right", 0, 0, 0.95, "Fraction of width"),
@@ -72,13 +81,13 @@ var catalogue = []Spec{
 		boolean("horizontal", "Mirror left-right"), boolean("vertical", "Mirror top-bottom"),
 	}},
 	{Type: "color-correction", Kind: Video, Description: "Primary correction on gamma-encoded RGB: exposure, contrast around mid-grey, brightness, gamma, then saturation.", Params: []Param{
-		num("exposure", 0, -4, 4, "Stops; multiplies encoded values by 2^exposure"),
-		num("contrast", 1, 0, 4, "Contrast around 0.5"),
-		num("brightness", 0, -1, 1, "Added to every channel"),
-		num("gamma", 1, 0.1, 10, "Above 1 lifts midtones"),
-		num("saturation", 1, 0, 2, "0 is greyscale"),
+		anim("exposure", 0, -4, 4, "Stops; multiplies encoded values by 2^exposure"),
+		anim("contrast", 1, 0, 4, "Contrast around 0.5"),
+		anim("brightness", 0, -1, 1, "Added to every channel"),
+		anim("gamma", 1, 0.1, 10, "Above 1 lifts midtones"),
+		anim("saturation", 1, 0, 2, "0 is greyscale"),
 	}},
-	{Type: "blur", Kind: Video, Description: "Gaussian blur.", Params: []Param{num("radius", 5, 0.1, 200, "Standard deviation in source pixels")}},
+	{Type: "blur", Kind: Video, Description: "Gaussian blur.", Params: []Param{anim("radius", 5, 0.1, 200, "Standard deviation in source pixels")}},
 	{Type: "sharpen", Kind: Video, Description: "3x3 sharpening.", Params: []Param{num("amount", 0.5, 0, 3, "Strength")}},
 	{Type: "chroma-key", Kind: Video, Description: "Make a colour transparent.", Params: []Param{
 		{Name: "color", Type: "color", Default: "#00ff00", Description: "Key colour, #rrggbb"},
@@ -88,7 +97,7 @@ var catalogue = []Spec{
 	{Type: "fade", Kind: Video, Unique: true, Description: "Fade opacity at the clip's start and end.", Params: []Param{
 		integer("inFrames", 0, 0, maxFrames, "Fade-in length"), integer("outFrames", 0, 0, maxFrames, "Fade-out length"),
 	}},
-	{Type: "gain", Kind: Audio, Description: "Change level.", Params: []Param{num("db", 0, -96, 36, "Decibels")}},
+	{Type: "gain", Kind: Audio, Description: "Change level.", Params: []Param{anim("db", 0, -96, 36, "Decibels")}},
 	{Type: "pan", Kind: Audio, Description: "Stereo balance.", Params: []Param{num("position", 0, -1, 1, "-1 left, 1 right")}},
 	{Type: "audio-fade", Kind: Audio, Unique: true, Description: "Fade level at the clip's start and end.", Params: []Param{
 		integer("inFrames", 0, 0, maxFrames, "Fade-in length"), integer("outFrames", 0, 0, maxFrames, "Fade-out length"),
@@ -222,11 +231,20 @@ func toFloat(v any) (float64, bool) {
 type Values struct {
 	spec   Spec
 	params map[string]any
+	keys   map[string][]*Keyframe
+	frame  float64
 }
 
-func (s Spec) Values(params map[string]any) Values { return Values{s, params} }
+func (s Spec) Values(params map[string]any) Values { return Values{spec: s, params: params} }
 
 func (v Values) get(name string) any {
+	if k := v.keys[name]; len(k) > 0 {
+		x := Eval(k, v.frame)
+		if p, ok := v.spec.param(name); ok { // easings may overshoot
+			x = min(*p.Max, max(*p.Min, x))
+		}
+		return x
+	}
 	if x, ok := v.params[name]; ok {
 		return x
 	}

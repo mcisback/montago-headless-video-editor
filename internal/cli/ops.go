@@ -205,7 +205,17 @@ func describe(w io.Writer, v any) {
 		fmt.Fprintln(w, r.ID)
 	case engine.EffectResult:
 		b, _ := json.Marshal(r.Effect.Params)
+		if r.Effect.Params == nil {
+			b = nil
+		}
 		fmt.Fprintf(w, "%-12s %s on %s %s\n", r.Effect.ID, r.Effect.Type, r.Clip, b)
+		for name, keys := range r.Effect.Keyframes {
+			fmt.Fprintf(w, "  %s:", name)
+			for _, k := range keys {
+				fmt.Fprintf(w, " %d=%g", k.Frame, k.Value)
+			}
+			fmt.Fprintln(w)
+		}
 	case *project.Transition:
 		fmt.Fprintf(w, "%-12s %s %s -> %s, %d frames\n", r.ID, r.Type, r.FromClipID, r.ToClipID, r.DurationFrames)
 	default:
@@ -224,6 +234,11 @@ func (a *app) clipCmd() *cobra.Command {
 		a.op("move clip", "clip_move"), a.op("remove clip", "clip_remove"), a.op("duplicate clip", "clip_duplicate"),
 		a.op("slip clip", "clip_slip"), a.op("roll clip", "clip_roll"), a.op("slide clip", "clip_slide"), a.op("speed clip speed", "clip_speed"),
 		a.op("update clip", "clip_update"), a.op("link clips...", "clip_link"), a.op("unlink clip", "clip_unlink"))
+}
+
+func (a *app) keyframeCmd() *cobra.Command {
+	return a.group("keyframe", "Animate effect parameters", a.op("add clip param", "keyframe_add"), a.op("remove clip param", "keyframe_remove"),
+		a.op("copy from to", "keyframe_copy"))
 }
 
 func (a *app) audioCmd() *cobra.Command {
