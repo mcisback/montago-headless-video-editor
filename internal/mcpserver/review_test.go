@@ -86,7 +86,7 @@ func TestEditAndReviewLoop(t *testing.T) {
 	c.fails("unsupported", "media_transcribe", obj{"asset": "a.mp4", "model": "medium"})
 	c.fails("forbidden", "contact_sheet", obj{"output": filepath.Join(t.TempDir(), "x.jpg")})
 	c.fails("forbidden", "contact_sheet", obj{"framesDir": "../out"})
-	c.fails("forbidden", "contact_sheet", obj{"asset": "/etc/passwd"})
+	c.fails("forbidden", "contact_sheet", obj{"asset": filepath.Join(t.TempDir(), "x.mp4")})
 	if j := c.call("render_check", obj{"file": "../x.mp4"}); j["state"] != "failed" || j["error"].(obj)["code"] != "forbidden" {
 		t.Errorf("%v", j)
 	}
