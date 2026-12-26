@@ -619,3 +619,21 @@ func TestFreezeDetection(t *testing.T) {
 		t.Errorf("freeze %+v", a.Freeze)
 	}
 }
+
+// Clips must start on their exact frame at rates that are not whole numbers.
+func TestStartFramesAtNTSCRates(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, "30000/1001")
+	r.coded("s.mp4", "30000/1001", 200, h264...)
+	r.do("media_import", MediaImportArgs{Paths: []string{"s.mp4"}})
+	r.do("track_add", TrackAddArgs{Type: "video"})
+	want := make([]int, 0, 200)
+	for i := range 40 { // single frames at irregular distances
+		for range i % 7 {
+			want = append(want, 0)
+		}
+		r.do("clip_add", ClipAddArgs{Asset: "s.mp4", Track: "V1", At: fmt.Sprintf("%df", len(want)), In: fmt.Sprintf("%df", 100+i), Duration: "1f"})
+		want = append(want, 100+i)
+	}
+	equal(t, "frames", numbers(r.rgb(r.render("", ""))), want)
+}

@@ -307,7 +307,8 @@ func (c *compiler) video() string {
 		at := l.Start + first - c.plan.From
 		placed, out := c.label("l"), c.label("o")
 		c.chain(cur, []string{fmt.Sprintf("trim=start_frame=%d:end_frame=%d", first, last),
-			fmt.Sprintf("setpts=PTS-STARTPTS+%d*%d/(%d*TB)", at, fps.Den, fps.Num)}, placed)
+			// Count in frames: dividing by TB can truncate to the frame before.
+			fmt.Sprintf("settb=%d/%d", fps.Den, fps.Num), fmt.Sprintf("setpts=PTS-STARTPTS+%d", at)}, placed)
 		c.chain(base+placed, []string{"overlay=format=gbrp:eof_action=pass"}, out)
 		base = out
 	}
