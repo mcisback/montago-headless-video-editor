@@ -112,7 +112,9 @@ func Handler(s *mcp.Server, token string) http.Handler {
 
 const instructions = `Montago edits video projects. Typical flow: project_create, media_import, track_add, clip_add, effect_add, transition_add, timeline_inspect, render_start, render_status.
 Paths are relative to the workspace. Times need a unit: 90f, 1.5s, 500ms, 1m30s or HH:MM:SS:FF. Positions are timeline time; in and out points are source time.
-Use transaction_apply for several edits at once, and render_export_frame to look at the result. Read montago://docs/editing for the editing model.`
+Use transaction_apply for several edits at once.
+Review before delivering: contact_sheet shows many frames at once, of a source or of the edit, render_export_frame one in detail, and render_check finds technical problems. Correct them and check again.
+Speech: media_transcribe, then transcript_inspect to read it, timeline_remove_words and timeline_remove_silence to cut it, caption_from_speech to caption it. Read montago://docs/editing for the editing model.`
 
 type server struct {
 	eng  *engine.Engine
@@ -550,18 +552,18 @@ func (s *server) addPrompts() {
 	arg := func(name, desc string) *mcp.PromptArgument {
 		return &mcp.PromptArgument{Name: name, Description: desc, Required: true}
 	}
-	const finish = " Check with timeline_inspect and look at a few frames with render_export_frame. Then render_plan, render_start, and render_status until it finishes. Report the output path and any warnings."
+	const finish = " Look at the result with contact_sheet, run render_check, and correct what they show. Then render_plan, render_start, and render_status until it finishes. Report the output path and any warnings."
 	add("remove_silence", "Cut silent sections out of a recording",
-		"Remove the silent sections of a recording. Create a project matching the source (media_inspect), import it, and add a video track (if it has picture) and an audio track. Find silence with media_analyze kinds [\"silence\"]. In one transaction_apply, add a clip for each non-silent range, in order, with in and out in frames, keeping about 5 frames of margin around speech and audioTrack set so sound stays linked."+finish,
+		"Remove the silent sections of a recording. Create a project matching the source (media_inspect), import it, add a video track (if it has picture) and an audio track, and add the whole recording with audioTrack set so sound stays linked. Preview the cuts with timeline_remove_silence and dryRun, adjust min, margin or silenceDb if needed, then apply it."+finish,
 		arg("source", "recording in the workspace"), arg("output", "file to render"))
 	add("edit_podcast", "Clean up and level a podcast",
-		"Edit a podcast episode. Import the recordings, one track per speaker. Remove leading and trailing silence and pauses longer than 1.5 s, cutting all speaker tracks at the same times so they stay in sync. Per voice clip add highpass (80 Hz) and compressor. Use audio_normalize with targetLufs -16."+finish,
+		"Edit a podcast episode. Import the recordings, one track per speaker. Remove leading and trailing silence and long pauses with timeline_remove_silence and min 1.5s, which cuts all tracks together. If speech recognition is available (media_transcribe), read the transcript and cut filler words and false starts with timeline_remove_words. Per voice clip add highpass (80 Hz) and compressor. Use audio_normalize with targetLufs -16."+finish,
 		arg("sources", "recordings in the workspace"), arg("output", "file to render"))
 	add("vertical_video", "Make a vertical version of landscape footage",
 		"Turn landscape footage into a 1080x1920 video. Create a 1080x1920 project. Add the footage on V1 with transform fit cover and a blur, and again on V2 with transform fit contain, or only on V1 with fit cover and an x offset if the subject stays in one place. Look at frames to choose."+finish,
 		arg("source", "footage in the workspace"), arg("output", "file to render"))
 	add("add_subtitles", "Add subtitles to a video",
-		"Add subtitles to a video. If a subtitle file exists, use caption_import. Otherwise ask for a transcript: there is no transcription yet, so do not invent what is said. With a transcript, place each sentence with caption_add, using media_analyze silence ranges to find where speech starts and stops. Keep captions to two lines and 1-6 s. Adjust the look with caption_style."+finish,
+		"Add subtitles to a video. If a subtitle file exists, use caption_import. Otherwise use media_transcribe and caption_from_speech, then read caption_list and correct misheard words and names with caption_update. If speech recognition is unavailable, ask for a transcript and place each sentence with caption_add; do not invent what is said. Keep captions to two lines and 1-6 s. Adjust the look with caption_style."+finish,
 		arg("source", "video in the workspace"), arg("subtitles", "SRT or WebVTT file, or a transcript"), arg("output", "file to render"))
 	add("social_video", "Cut a short social media video",
 		"Make a short, fast-paced video. Analyse the footage for scenes, choose the strongest moments, put the best first, and keep clips to 1-4 s. Join with hard cuts, and at most a few short transitions. Put music on its own track at a lower gain with an audio-fade out, and normalize to -14 LUFS."+finish,
