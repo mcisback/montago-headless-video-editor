@@ -4,3 +4,4 @@ examples/quickstart/media/
 *.partial.*
 .DS_Store
 session.sh
+.env
