@@ -18,6 +18,7 @@ import (
 	"github.com/mcisback/montago-headless-video-editor/internal/media"
 	"github.com/mcisback/montago-headless-video-editor/internal/rational"
 	"github.com/mcisback/montago-headless-video-editor/internal/render"
+	"github.com/mcisback/montago-headless-video-editor/internal/speech"
 	"github.com/mcisback/montago-headless-video-editor/schemas"
 )
 
@@ -138,7 +139,7 @@ func (a *app) mediaCmd() *cobra.Command {
 				return err
 			}
 			return a.emit(map[string]any{"type": typ, "media": info}, func(w io.Writer) { fmt.Fprintf(w, "%s: %s\n", typ, describeMedia(info)) })
-		}), analyze, a.sheetCmd(true))
+		}), analyze, a.sheetCmd(true), a.transcribeCmd(), a.transcriptCmd(true))
 }
 
 func (a *app) timelineCmd() *cobra.Command {
@@ -164,8 +165,8 @@ func (a *app) timelineCmd() *cobra.Command {
 		})
 	})
 	inspect.Flags().StringVar(&seq, "sequence", "", "sequence id (default the first)")
-	return a.group("timeline", "Create and inspect sequences", a.op("create id", "sequence_create"), inspect, a.sheetCmd(false),
-		a.op("remove-ranges ranges...", "timeline_remove_ranges"), a.op("remove-silence", "timeline_remove_silence"))
+	return a.group("timeline", "Create and inspect sequences", a.op("create id", "sequence_create"), inspect, a.sheetCmd(false), a.transcriptCmd(false),
+		a.op("remove-ranges ranges...", "timeline_remove_ranges"), a.op("remove-silence", "timeline_remove_silence"), a.op("remove-words phrases...", "timeline_remove_words"))
 }
 
 func list(a *app, short string, specs func() []effects.Spec) *cobra.Command {
@@ -442,7 +443,14 @@ func (a *app) doctorCmd() *cobra.Command {
 			FFmpeg  string   `json:"ffmpeg"`
 			Missing []string `json:"missingFilters"`
 			Presets []row    `json:"presets"`
+			Speech  struct {
+				Available bool     `json:"available"`
+				Models    []string `json:"models"`
+			} `json:"speechRecognition"`
 		}{Montago: engine.Version, FFmpeg: v, Missing: []string{}}
+		w := speech.Find()
+		r.Speech.Models = w.Installed()
+		r.Speech.Available = w.Available() && len(r.Speech.Models) > 0
 		for _, f := range render.Filters() {
 			if !a.eng.Tools.HasFilter(f) {
 				r.Missing = append(r.Missing, f)
@@ -459,6 +467,11 @@ func (a *app) doctorCmd() *cobra.Command {
 			}
 			for _, p := range r.Presets {
 				fmt.Fprintf(w, "%-15s %v\n", p.Preset, map[bool]string{true: "ok", false: "unavailable"}[p.Available])
+			}
+			if r.Speech.Available {
+				fmt.Fprintln(w, "speech recognition: whisper, models", strings.Join(r.Speech.Models, ", "))
+			} else {
+				fmt.Fprintln(w, "speech recognition: unavailable (needs the whisper command and an installed model)")
 			}
 		})
 	})

@@ -334,6 +334,29 @@ func (s *server) addTools() {
 	tool(s, "media_analyze", "Detect silence, loudness, scene cuts, black and frozen picture. Frames can be used directly as source in and out points.", true, func(ctx context.Context, a analyzeArgs) (any, error) {
 		return s.eng.Analyze(ctx, a.Project, a.Asset, media.AnalyzeOptions{Kinds: a.Kinds, SilenceDb: a.SilenceDb, MinSeconds: a.MinSeconds, SceneScore: a.SceneScore})
 	})
+	type transcribeArgs struct {
+		projectArg
+		Asset       string `json:"asset" jsonschema:"asset id or name"`
+		Model       string `json:"model,omitempty" jsonschema:"Whisper model, such as small or medium; default an installed one. None is downloaded"`
+		Language    string `json:"language,omitempty" jsonschema:"spoken language, such as en; default detected"`
+		Force       bool   `json:"force,omitempty" jsonschema:"recognize again even if a transcript is stored"`
+		WaitSeconds *int   `json:"waitSeconds,omitempty" jsonschema:"wait up to this long, at most 50, for the job to finish; default 45"`
+	}
+	tool(s, "media_transcribe", "Recognize the speech of an asset on this machine and store its timed words. Returns a job; if it is still running, follow it with render_status. Then read the words with transcript_inspect.", false, func(ctx context.Context, a transcribeArgs) (any, error) {
+		j, err := s.jobs.Transcribe(ctx, engine.TranscribeRequest{Project: a.Project, Asset: a.Asset, Model: a.Model, Language: a.Language, Force: a.Force})
+		return s.follow(ctx, a.Project, j, err, a.WaitSeconds)
+	})
+	type transcriptArgs struct {
+		sequenceArgs
+		Asset string `json:"asset,omitempty" jsonschema:"asset id or name, for its source transcript; default what is heard on the timeline"`
+		Words bool   `json:"words,omitempty" jsonschema:"include the position and confidence of every word"`
+		From  string `json:"from,omitempty" jsonschema:"only lines that start here or later"`
+		To    string `json:"to,omitempty" jsonschema:"only lines that start before this"`
+		Limit int    `json:"limit,omitempty" jsonschema:"lines to return at most; default 200. next in the result is the from of the following page"`
+	}
+	tool(s, "transcript_inspect", "Show what is said: on the timeline, mapped through all cuts and speed changes, or in an asset. Needs media_transcribe first.", true, func(_ context.Context, a transcriptArgs) (any, error) {
+		return s.eng.Transcript(engine.TranscriptQuery{Project: a.Project, Sequence: a.Sequence, Asset: a.Asset, From: a.From, To: a.To, Words: a.Words, Limit: a.Limit})
+	})
 	type sheetArgs struct {
 		sequenceArgs
 		Asset     string   `json:"asset,omitempty" jsonschema:"asset id, asset name or file, to see a source; default the edited timeline"`
@@ -381,10 +404,10 @@ func (s *server) addTools() {
 	tool(s, "render_start", "Start rendering in the background and return a job. Later edits do not affect it.", false, func(ctx context.Context, a renderArgs) (any, error) {
 		return s.jobs.Start(ctx, a.request())
 	})
-	tool(s, "render_status", "Show a render job, optionally waiting for it.", true, func(ctx context.Context, a jobArgs) (any, error) {
+	tool(s, "render_status", "Show a background job, of a render or transcription, optionally waiting for it.", true, func(ctx context.Context, a jobArgs) (any, error) {
 		return s.jobs.Get(ctx, a.Project, a.Job, time.Duration(max(0, min(a.WaitSeconds, 50)))*time.Second)
 	})
-	tool(s, "render_cancel", "Cancel a render job.", false, func(ctx context.Context, a jobArgs) (any, error) { return s.jobs.Cancel(ctx, a.Project, a.Job) })
+	tool(s, "render_cancel", "Cancel a background job.", false, func(ctx context.Context, a jobArgs) (any, error) { return s.jobs.Cancel(ctx, a.Project, a.Job) })
 	type scopeArgs struct {
 		sequenceArgs
 		At     string `json:"at" jsonschema:"timeline position"`
@@ -404,6 +427,18 @@ func (s *server) addTools() {
 		return res, nil
 	})
 	tool(s, "render_export_frame", "Render one frame and return it as an image.", false, s.exportFrame)
+}
+
+// follow waits a while for a job that was just started.
+func (s *server) follow(ctx context.Context, project string, j *engine.Job, err error, wait *int) (any, error) {
+	if err != nil {
+		return nil, err
+	}
+	n := 45
+	if wait != nil {
+		n = max(0, min(*wait, 50))
+	}
+	return s.jobs.Get(ctx, project, j.ID, time.Duration(n)*time.Second)
 }
 
 func (s *server) exportFrame(ctx context.Context, a frameArgs) (any, error) {
@@ -483,7 +518,7 @@ func (s *server) addResources() {
 		}
 		return append([]*project.Asset{}, p.Assets...), nil
 	})
-	add("montago://jobs", "jobs", "Render jobs of the default project", js, func() (any, error) { return s.jobs.List("") })
+	add("montago://jobs", "jobs", "Background jobs of the default project", js, func() (any, error) { return s.jobs.List("") })
 	add("montago://effects", "effects", "Available effects", js, func() (any, error) { return effects.List(), nil })
 	add("montago://transitions", "transitions", "Available transitions", js, func() (any, error) { return effects.Transitions(), nil })
 	add("montago://presets", "presets", "Render presets", js, func() (any, error) { return render.Presets(), nil })

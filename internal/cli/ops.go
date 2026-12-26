@@ -72,6 +72,8 @@ func (a *app) op(use, name string) *cobra.Command {
 				values[field], _ = cmd.Flags().GetBool(flag)
 			case reflect.Float64:
 				values[field], _ = cmd.Flags().GetFloat64(flag)
+			case reflect.Int:
+				values[field], _ = cmd.Flags().GetInt(flag)
 			case reflect.Slice:
 				values[field], _ = cmd.Flags().GetStringSlice(flag)
 			case reflect.Map:
@@ -115,6 +117,8 @@ func (a *app) op(use, name string) *cobra.Command {
 			c.Flags().Bool(flag, false, help)
 		case reflect.Float64:
 			c.Flags().Float64(flag, 0, help)
+		case reflect.Int:
+			c.Flags().Int(flag, 0, help)
 		case reflect.Slice:
 			if typ.Elem().Kind() != reflect.String {
 				panic("cli: unsupported list " + name + "." + field)
@@ -293,7 +297,7 @@ func (a *app) captionCmd() *cobra.Command {
 	}
 	return a.group("caption", "Captions and subtitles", a.op("import path", "caption_import"), export, list, a.op("add text", "caption_add"),
 		a.op("update cue", "caption_update"), a.op("remove cue", "caption_remove"), a.op("style track", "caption_style"),
-		a.op("remove-track track", "caption_track_remove"))
+		a.op("remove-track track", "caption_track_remove"), a.op("from-speech", "caption_from_speech"))
 }
 
 func (a *app) audioCmd() *cobra.Command {

@@ -50,11 +50,15 @@ type (
 	TransitionAdd  = engine.TransitionAddArgs
 	AudioNormalize = engine.AudioNormalizeArgs
 
-	RemoveRanges  = engine.RemoveRangesArgs
-	RemoveSilence = engine.RemoveSilenceArgs
-	Removed       = engine.RemovedResult
+	RemoveRanges      = engine.RemoveRangesArgs
+	RemoveSilence     = engine.RemoveSilenceArgs
+	RemoveWords       = engine.RemoveWordsArgs
+	CaptionFromSpeech = engine.CaptionFromSpeechArgs
+	Removed           = engine.RemovedResult
 
-	ContactSheet = engine.SheetResult
+	TranscribeResult = engine.TranscribeResult
+	Transcript       = engine.TranscriptView
+	ContactSheet     = engine.SheetResult
 
 	Analysis       = media.Analysis
 	AnalyzeOptions = media.AnalyzeOptions
@@ -231,6 +235,42 @@ func (p *Project) RemoveRanges(ctx context.Context, a RemoveRanges) (Removed, er
 }
 func (p *Project) RemoveSilence(ctx context.Context, a RemoveSilence) (Removed, error) {
 	return one[Removed](ctx, p, "timeline_remove_silence", a)
+}
+
+// RemoveWords cuts spoken phrases; the assets need a transcript.
+func (p *Project) RemoveWords(ctx context.Context, a RemoveWords) (Removed, error) {
+	return one[Removed](ctx, p, "timeline_remove_words", a)
+}
+
+// CaptionSpeech adds captions from the transcript and returns the track's id.
+func (p *Project) CaptionSpeech(ctx context.Context, a CaptionFromSpeech) (string, error) {
+	r, err := one[engine.CaptionTrackResult](ctx, p, "caption_from_speech", a)
+	return r.Track, err
+}
+
+// TranscribeOptions configures speech recognition; zero values choose an installed
+// model and detect the language.
+type TranscribeOptions struct {
+	Model, Language string
+	Force           bool // ignore a stored transcript
+}
+
+// Transcribe recognizes an asset's speech with the locally installed Whisper.
+func (p *Project) Transcribe(ctx context.Context, asset string, o TranscribeOptions) (*TranscribeResult, error) {
+	return p.eng.Transcribe(ctx, engine.TranscribeRequest{Project: p.path, Asset: asset, Model: o.Model, Language: o.Language, Force: o.Force})
+}
+
+// TranscriptOptions selects lines. Without an Asset, the transcript is that of the
+// timeline, at timeline positions.
+type TranscriptOptions struct {
+	Asset, Sequence string
+	From, To        string
+	Words           bool
+	Limit           int
+}
+
+func (p *Project) Transcript(o TranscriptOptions) (*Transcript, error) {
+	return p.eng.Transcript(engine.TranscriptQuery{Project: p.path, Sequence: o.Sequence, Asset: o.Asset, From: o.From, To: o.To, Words: o.Words, Limit: o.Limit})
 }
 
 // ContactSheetOptions selects frames of a sequence or, with Asset, of a source.

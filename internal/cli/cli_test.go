@@ -121,6 +121,7 @@ func TestSpecificationWorkflow(t *testing.T) {
 		t.Error(err)
 	}
 	fails(t, dir, 5, "conflict", "timeline", "contact-sheet", "--output", "sheet.jpg")
+	fails(t, dir, 4, "not_found", "timeline", "transcript")
 	ok(t, dir, "timeline", "remove-ranges", "0-10s", "--dry-run")
 	ok(t, dir, "timeline", "remove-ranges", "0-5s", "5s-10s", "--keep-tracks", "A1")
 	json.Unmarshal(ok(t, dir, "timeline", "inspect"), &v)

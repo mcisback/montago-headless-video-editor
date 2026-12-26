@@ -155,8 +155,10 @@ func typeName(t reflect.Type) string {
 		return typeName(t.Elem())
 	case reflect.Bool:
 		return "boolean"
-	case reflect.Float64, reflect.Int, reflect.Int64:
+	case reflect.Float64:
 		return "number"
+	case reflect.Int, reflect.Int64:
+		return "integer"
 	case reflect.Slice:
 		return "list of " + typeName(t.Elem()) + "s"
 	case reflect.Map:

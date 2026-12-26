@@ -27,21 +27,28 @@ const (
 	Interrupted = "interrupted" // the process hosting the job ended
 )
 
-// Job is a background render. Its record is kept beside the project.
+// Kinds of jobs.
+const (
+	RenderJob     = "render"     // the result is a *render.Result
+	TranscribeJob = "transcribe" // the result is a *TranscribeResult
+)
+
+// Job is work done in the background. Its record is kept beside the project.
 type Job struct {
 	ID       string          `json:"id"`
+	Kind     string          `json:"kind"`
 	State    string          `json:"state"`
-	Output   string          `json:"output"`
+	Output   string          `json:"output,omitempty"`
 	Created  time.Time       `json:"created"`
 	Finished *time.Time      `json:"finished,omitempty"`
 	Progress render.Progress `json:"progress"`
-	Result   *render.Result  `json:"result,omitempty"`
+	Result   any             `json:"result,omitempty"`
 	Error    *errs.Error     `json:"error,omitempty"`
 }
 
 func (j *Job) done() bool { return j.State != Queued && j.State != Running }
 
-// Jobs runs renders in the background, a bounded number at a time.
+// Jobs runs renders and other long work in the background, a bounded number at a time.
 type Jobs struct {
 	eng    *Engine
 	ctx    context.Context
@@ -90,19 +97,40 @@ func (m *Jobs) Start(ctx context.Context, r RenderRequest) (*Job, error) {
 	if _, err := render.Commands(m.eng.Tools, plan, out); err != nil {
 		return nil, err
 	}
+	return m.start(s, RenderJob, out.Path, plan.Frames, func(ctx context.Context, report func(render.Progress)) (any, error) {
+		return render.Run(ctx, m.eng.Tools, plan, out, report)
+	})
+}
+
+// Transcribe starts speech recognition, or reuses a stored transcript.
+func (m *Jobs) Transcribe(ctx context.Context, r TranscribeRequest) (*Job, error) {
+	s, err := m.eng.Store(r.Project)
+	if err != nil {
+		return nil, err
+	}
+	t, err := m.eng.prepareTranscription(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	return m.start(s, TranscribeJob, "", 0, func(ctx context.Context, _ func(render.Progress)) (any, error) { return m.eng.transcribe(ctx, t) })
+}
+
+type work func(ctx context.Context, report func(render.Progress)) (any, error)
+
+func (m *Jobs) start(s project.Store, kind, output string, frames int64, do work) (*Job, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.ctx.Err() != nil {
 		return nil, errs.New(errs.Canceled, "the server is shutting down")
 	}
 	for _, a := range m.active {
-		if a.job.Output == out.Path && !a.job.done() {
-			return nil, errs.New(errs.Conflict, "job %s is already writing %s", a.job.ID, out.Path)
+		if output != "" && a.job.Output == output && !a.job.done() {
+			return nil, errs.New(errs.Conflict, "job %s is already writing %s", a.job.ID, output)
 		}
 	}
 	id := "job_" + strings.ToLower(rand.Text()[:10])
 	jctx, cancel := context.WithCancel(m.ctx)
-	a := &activeJob{job: Job{ID: id, State: Queued, Output: out.Path, Created: time.Now().UTC(), Progress: render.Progress{Frames: plan.Frames}},
+	a := &activeJob{job: Job{ID: id, Kind: kind, State: Queued, Output: output, Created: time.Now().UTC(), Progress: render.Progress{Frames: frames}},
 		file: filepath.Join(jobDir(s), id+".json"), cancel: cancel, done: make(chan struct{})}
 	if err := a.save(); err != nil {
 		cancel()
@@ -110,12 +138,12 @@ func (m *Jobs) Start(ctx context.Context, r RenderRequest) (*Job, error) {
 	}
 	m.active[id] = a
 	m.wg.Add(1)
-	go m.run(jctx, a, plan, out)
+	go m.run(jctx, a, do)
 	j := a.job
 	return &j, nil
 }
 
-func (m *Jobs) run(ctx context.Context, a *activeJob, plan *render.Plan, out render.Output) {
+func (m *Jobs) run(ctx context.Context, a *activeJob, do work) {
 	defer m.wg.Done()
 	defer close(a.done)
 	defer a.cancel()
@@ -127,23 +155,24 @@ func (m *Jobs) run(ctx context.Context, a *activeJob, plan *render.Plan, out ren
 			a.save() // the in-memory record stays authoritative while we run
 		}
 	}
-	var res *render.Result
+	var res any
 	var err error
 	select {
 	case <-ctx.Done():
 		err = ctx.Err()
 	case m.slots <- struct{}{}:
 		update(func(j *Job) { j.State = Running }, true)
-		res, err = render.Run(ctx, m.eng.Tools, plan, out, func(p render.Progress) {
+		res, err = do(ctx, func(p render.Progress) {
 			update(func(j *Job) { j.Progress = p }, false)
 		})
 		<-m.slots
 	}
 	update(func(j *Job) {
 		now := time.Now().UTC()
-		j.Finished, j.Result = &now, res
-		j.State = Succeeded
-		if err != nil {
+		j.Finished = &now
+		if j.State = Succeeded; err == nil {
+			j.Result = res
+		} else {
 			j.Error = errs.From(err)
 			j.State = Failed
 			if j.Error.Code == errs.Canceled {
@@ -194,6 +223,9 @@ func readJob(file string) (*Job, error) {
 	j := &Job{}
 	if err := json.Unmarshal(b, j); err != nil {
 		return nil, err
+	}
+	if j.Kind == "" { // written before there were other kinds
+		j.Kind = RenderJob
 	}
 	if !j.done() {
 		j.State = Interrupted
