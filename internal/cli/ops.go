@@ -72,6 +72,8 @@ func (a *app) op(use, name string) *cobra.Command {
 				values[field], _ = cmd.Flags().GetBool(flag)
 			case reflect.Float64:
 				values[field], _ = cmd.Flags().GetFloat64(flag)
+			case reflect.Slice:
+				values[field], _ = cmd.Flags().GetStringSlice(flag)
 			case reflect.Map:
 				s, _ := cmd.Flags().GetString(flag)
 				var m map[string]any
@@ -113,6 +115,11 @@ func (a *app) op(use, name string) *cobra.Command {
 			c.Flags().Bool(flag, false, help)
 		case reflect.Float64:
 			c.Flags().Float64(flag, 0, help)
+		case reflect.Slice:
+			if typ.Elem().Kind() != reflect.String {
+				panic("cli: unsupported list " + name + "." + field)
+			}
+			c.Flags().StringSlice(flag, nil, help)
 		case reflect.String:
 			c.Flags().String(flag, "", help)
 		case reflect.Map:
@@ -223,6 +230,11 @@ func describe(w io.Writer, v any) {
 			}
 			fmt.Fprintln(w)
 		}
+	case engine.RemovedResult:
+		for _, x := range r.Removed {
+			fmt.Fprintf(w, "removed %s  frames %d-%d  %s\n", x.Timecode, x.Start, x.End, x.Text)
+		}
+		fmt.Fprintf(w, "%d frames removed, %d left\n", r.RemovedFrames, r.Frames)
 	case *project.Transition:
 		fmt.Fprintf(w, "%-12s %s %s -> %s, %d frames\n", r.ID, r.Type, r.FromClipID, r.ToClipID, r.DurationFrames)
 	default:

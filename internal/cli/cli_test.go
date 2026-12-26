@@ -115,6 +115,13 @@ func TestSpecificationWorkflow(t *testing.T) {
 	fails(t, dir, 5, "conflict", "render", "--output", "final.mp4")
 	fails(t, dir, 5, "conflict", "render", "--output", "footage.mp4", "--overwrite")
 
+	ok(t, dir, "timeline", "remove-ranges", "0-10s", "--dry-run")
+	ok(t, dir, "timeline", "remove-ranges", "0-5s", "5s-10s", "--keep-tracks", "A1")
+	json.Unmarshal(ok(t, dir, "timeline", "inspect"), &v)
+	if v.Tracks[0].Clips[0].StartFrames != 0 {
+		t.Errorf("after removing the gap: %+v", v)
+	}
+
 	// The parts of the specified workflow that are not built say so.
 	fails(t, dir, 8, "unsupported", "media", "proxy", "footage.mp4")
 	fails(t, dir, 8, "unsupported", "ai", "tts", "generate", "--provider", "elevenlabs")

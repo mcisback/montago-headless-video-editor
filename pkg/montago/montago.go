@@ -50,6 +50,10 @@ type (
 	TransitionAdd  = engine.TransitionAddArgs
 	AudioNormalize = engine.AudioNormalizeArgs
 
+	RemoveRanges  = engine.RemoveRangesArgs
+	RemoveSilence = engine.RemoveSilenceArgs
+	Removed       = engine.RemovedResult
+
 	Analysis       = media.Analysis
 	AnalyzeOptions = media.AnalyzeOptions
 	Plan           = render.Plan
@@ -217,6 +221,14 @@ func (p *Project) Redo() (*StepResult, error) { return p.eng.Redo(p.path) }
 // Analyze runs detectors on an asset, by id or name.
 func (p *Project) Analyze(ctx context.Context, asset string, o AnalyzeOptions) (*Analysis, error) {
 	return p.eng.Analyze(ctx, p.path, asset, o)
+}
+
+// RemoveRanges cuts time out of the whole sequence and closes the gaps.
+func (p *Project) RemoveRanges(ctx context.Context, a RemoveRanges) (Removed, error) {
+	return one[Removed](ctx, p, "timeline_remove_ranges", a)
+}
+func (p *Project) RemoveSilence(ctx context.Context, a RemoveSilence) (Removed, error) {
+	return one[Removed](ctx, p, "timeline_remove_silence", a)
 }
 
 // RenderOptions selects a range and output. From and To are times such as "2s".

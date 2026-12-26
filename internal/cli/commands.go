@@ -164,7 +164,8 @@ func (a *app) timelineCmd() *cobra.Command {
 		})
 	})
 	inspect.Flags().StringVar(&seq, "sequence", "", "sequence id (default the first)")
-	return a.group("timeline", "Create and inspect sequences", a.op("create id", "sequence_create"), inspect)
+	return a.group("timeline", "Create and inspect sequences", a.op("create id", "sequence_create"), inspect,
+		a.op("remove-ranges ranges...", "timeline_remove_ranges"), a.op("remove-silence", "timeline_remove_silence"))
 }
 
 func list(a *app, short string, specs func() []effects.Spec) *cobra.Command {

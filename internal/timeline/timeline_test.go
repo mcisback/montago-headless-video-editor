@@ -128,7 +128,7 @@ func TestInvariantsUnderRandomEdits(t *testing.T) {
 			mode, b := modes[r.IntN(3)], r.IntN(2) == 0
 			tr := []string{"V1", "V2"}[r.IntN(2)]
 			var err error
-			op := r.IntN(12)
+			op := r.IntN(13)
 			switch op {
 			case 0, 1:
 				_, err = e.AddClip(NewClip{AssetID: "av", Track: tr, AudioTrack: "A1", At: n, In: r.Int64N(300), Duration: 1 + r.Int64N(90), Mode: mode})
@@ -152,6 +152,8 @@ func TestInvariantsUnderRandomEdits(t *testing.T) {
 				_, err = e.SetSpeed(id, rational.Rational{Num: 1 + r.Int64N(5), Den: 1 + r.Int64N(5)}, b, !b)
 			case 11:
 				_, err = e.DuplicateClip(id, &n, tr, mode)
+			case 12:
+				_, err = e.RemoveRanges("", []Span{{n, n + 1 + r.Int64N(40)}, {n + 50, n + 60}}, nil)
 			}
 			if err != nil {
 				e.P, err = project.Decode(before)
@@ -178,6 +180,7 @@ func TestCutsAtOddSpeedsStayWithinTheSource(t *testing.T) {
 	for at := int64(1); at < 400; at += 7 {
 		for _, op := range []func(*Editor) error{
 			func(e *Editor) error { _, _, err := e.SplitClip("clip_001", at, false); return err },
+			func(e *Editor) error { _, err := e.RemoveRanges("", []Span{{at, at + 1}}, nil); return err },
 			func(e *Editor) error {
 				_, err := e.AddClip(NewClip{AssetID: "av", Track: "V1", AudioTrack: "A1", At: 0, Duration: at, Mode: Overwrite})
 				return err
