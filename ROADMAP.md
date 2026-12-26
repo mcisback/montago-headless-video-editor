@@ -31,7 +31,7 @@ came first.
 | 1 | Media intelligence and previews | **In progress**: contact sheets, cached analysis and technical checks done; proxies, waveforms, text recognition missing |
 | 2 | Speech recognition and transcript-driven editing | **In progress**: local recognition, cutting by words and silence, captions done; speakers and hosted recognition missing |
 | 3 | Provider system and virtual actors | **In progress**: registry, permissions, actors and talking footage done; body movement, scenes and voice creation missing |
-| 4 | Automatic mixing: ducking, buses, true-peak limiting | |
+| 4 | Automatic mixing | **In progress**: ducking done; buses and true-peak limiting missing |
 | 5 | Motion graphics and nested sequences | |
 | 6 | More high-level edits: revision preconditions, checkpoints, change summaries | |
 | 7 | Production workflows: manifests, templates, variants, configurable checks | |
@@ -119,7 +119,8 @@ Remaining, in this order:
    - [~] Color space conversion: PQ, HLG and BT.2020 sources to SDR; no HDR output, log or camera spaces
    - [x] Waveform, parade, histogram and vectorscope, with levels as numbers
 2. Audio
-   - [ ] Ducking and sidechain compression
+   - [x] Ducking: music goes down under a voice, as keyframes that can be changed
+   - [ ] Sidechain compression
    - [ ] Buses, channel mapping
    - [~] Limiting: only as the ceiling of loudness normalization, on sample peaks
 3. Media and speed
