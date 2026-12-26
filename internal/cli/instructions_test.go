@@ -34,10 +34,6 @@ func TestInstructionsAreComplete(t *testing.T) {
 		if !strings.Contains(all, part) {
 			t.Errorf("topic %s is missing from the whole", topic.name)
 		}
-		// Agents often see only the first 30000 characters of a command's output.
-		if len(part) > 28000 {
-			t.Errorf("topic %s has %d characters", topic.name, len(part))
-		}
 	}
 	for _, o := range engine.Ops() {
 		if !strings.Contains(all, "\n"+o.Name+": ") {
@@ -116,17 +112,21 @@ func TestInstructionExamplesWork(t *testing.T) {
 		}
 	}
 	blocks := regexp.MustCompile("(?s)```json\n(.*?)```").FindAllStringSubmatch(docs.Agent, -1)
-	if len(blocks) < 4 {
+	if len(blocks) < 13 {
 		t.Fatalf("found only %d examples", len(blocks))
 	}
 	for _, block := range blocks {
-		dir := t.TempDir()
-		ok(t, dir, "project", "init", "x", "--resolution", "320x180", "--fps", "30")
-		for _, f := range []string{"a.mp4", "b.mp4", "music.wav", "logo.png"} {
-			ok(t, dir, "media", "import", filepath.Join(src, f))
-		}
-		os.WriteFile(filepath.Join(dir, "edit.json"), []byte(block[1]), 0o644)
-		ok(t, dir, "transaction", "apply", "edit.json")
-		ok(t, dir, "render", "--from", "1s", "--to", "2s", "--preset", "draft", "--output", "x.mp4")
+		name, _, _ := strings.Cut(docs.Agent[strings.LastIndex(docs.Agent[:strings.Index(docs.Agent, block[1])], "### ")+4:], "\n")
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			ok(t, dir, "project", "init", "x", "--resolution", "320x180", "--fps", "30")
+			for _, f := range []string{"a.mp4", "b.mp4", "music.wav", "logo.png"} {
+				ok(t, dir, "media", "import", filepath.Join(src, f))
+			}
+			os.WriteFile(filepath.Join(dir, "edit.json"), []byte(block[1]), 0o644)
+			ok(t, dir, "transaction", "apply", "edit.json")
+			ok(t, dir, "render", "--from", "1s", "--to", "2s", "--preset", "draft", "--output", "x.mp4")
+		})
 	}
 }

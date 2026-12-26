@@ -63,10 +63,13 @@ func (a *app) instructionsCmd() *cobra.Command {
 func writeCommands(w io.Writer, root *cobra.Command) {
 	fmt.Fprint(w, `# Commands
 
-Flags of commands marked with an operation are that operation's arguments in kebab
-case: audioTrack is --audio-track. These also accept --dry-run. Every command accepts
---json, --project FILE and -C DIR (resolve relative paths from DIR).
+Every command accepts these flags:
+    --json: write one JSON document to stdout
+    --project FILE: project file or directory (default ./montago.json)
+    -C DIR: resolve relative paths from DIR
 
+Arguments in <angle brackets> are required, those in [square brackets] optional. Flags
+marked * are required. "Same as operation" names the operation for transactions.
 `)
 	var walk func(*cobra.Command)
 	walk = func(c *cobra.Command) {
@@ -75,23 +78,47 @@ case: audioTrack is --audio-track. These also accept --dry-run. Every command ac
 		}
 		// "render" both renders and holds subcommands; other groups do nothing.
 		if !c.HasSubCommands() || c.LocalNonPersistentFlags().HasFlags() && c != root {
-			fmt.Fprintf(w, "%s: %s", strings.TrimSuffix(c.UseLine(), " [flags]"), c.Short)
+			fmt.Fprintf(w, "\n%s: %s\n", strings.TrimSuffix(c.UseLine(), " [flags]"), c.Short)
 			if op := c.Annotations["operation"]; op != "" {
-				fmt.Fprintf(w, " [%s]\n", op)
-			} else {
-				fmt.Fprintln(w)
-				c.LocalNonPersistentFlags().VisitAll(func(f *pflag.Flag) {
-					if f.Name != "help" {
-						fmt.Fprintf(w, "    --%s: %s\n", f.Name, f.Usage)
-					}
-				})
+				fmt.Fprintf(w, "    Same as operation %s.\n", op)
 			}
+			c.LocalNonPersistentFlags().VisitAll(func(f *pflag.Flag) {
+				if f.Name == "help" {
+					return
+				}
+				name := "--" + f.Name
+				if f.Shorthand != "" {
+					name += ", -" + f.Shorthand
+				}
+				if f.Annotations[cobra.BashCompOneRequiredFlag] != nil {
+					name += "*"
+				}
+				usage := f.Usage
+				// Unset flags of operations are not sent, so their zero is no default.
+				if d := f.DefValue; c.Annotations["operation"] == "" && d != "" && d != "false" && d != "[]" && d != "-1" && !strings.Contains(usage, "default") {
+					usage += " (default " + d + ")"
+				}
+				fmt.Fprintf(w, "    %s (%s): %s\n", name, flagType(f), usage)
+			})
 		}
 		for _, s := range c.Commands() {
 			walk(s)
 		}
 	}
 	walk(root)
+}
+
+func flagType(f *pflag.Flag) string {
+	switch t := f.Value.Type(); t {
+	case "bool":
+		return "switch"
+	case "float64", "int":
+		return "number"
+	case "stringSlice":
+		return "comma-separated list"
+	default:
+		return t
+	}
 }
 
 func writeOperations(w io.Writer, _ *cobra.Command) {
