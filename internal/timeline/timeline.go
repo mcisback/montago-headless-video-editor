@@ -242,6 +242,10 @@ func (e *Editor) checkSource(c *project.Clip) error {
 	if c.DurationFrames < 1 {
 		return errs.New(errs.Validation, "clip %s would have no duration", c.ID)
 	}
+	if e.P.Unbounded(c) {
+		c.SourceInFrames = 0
+		return nil
+	}
 	if c.SourceInFrames < 0 {
 		return errs.New(errs.Validation, "clip %s would start %d frames before its source", c.ID, -c.SourceInFrames)
 	}

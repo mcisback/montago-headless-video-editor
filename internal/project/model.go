@@ -161,6 +161,12 @@ func (t *Transition) Split() (before, after int64) {
 
 func (c *Clip) End() int64 { return c.TimelineStartFrames + c.DurationFrames }
 
+// Unbounded reports whether a clip has no source timeline: stills.
+func (p *Project) Unbounded(c *Clip) bool {
+	a := p.Asset(c.AssetID)
+	return a != nil && a.Type == Image
+}
+
 func (c *Clip) SpeedRat() *big.Rat {
 	if c.Speed == nil {
 		return rational.Int(1)
