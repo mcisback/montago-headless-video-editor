@@ -19,6 +19,7 @@
 | `render` | (render), `plan`, `frame`, `scope`, `presets` |
 | `transaction` | `apply`, `ops` |
 | `mcp` | `serve` |
+| `agent-instructions` | detailed instructions for AI agents; optionally one topic: `guide`, `commands`, `operations`, `effects`, `presets` |
 | `doctor` | |
 
 ## Conventions

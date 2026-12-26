@@ -86,10 +86,12 @@ func usage(err error) error {
 func (a *app) root() *cobra.Command {
 	root := a.group("montago", "Headless non-linear video editor",
 		a.projectCmd(), a.mediaCmd(), a.timelineCmd(), a.trackCmd(), a.clipCmd(), a.titleCmd(), a.effectCmd(), a.keyframeCmd(), a.transitionCmd(), a.captionCmd(),
-		a.audioCmd(), a.markerCmd(), a.renderCmd(), a.transactionCmd(), a.mcpCmd(), a.doctorCmd())
+		a.audioCmd(), a.markerCmd(), a.renderCmd(), a.transactionCmd(), a.mcpCmd(), a.instructionsCmd(), a.doctorCmd())
 	root.Version = engine.Version
 	root.SilenceErrors, root.SilenceUsage = true, true
 	root.Long = `Headless non-linear video editor.
+
+AI agents: run "montago agent-instructions" first. It explains how to use this program.
 
 Times need a unit: 90f (frames), 1.5s, 500ms, 1m30s, or a timecode HH:MM:SS:FF.
 

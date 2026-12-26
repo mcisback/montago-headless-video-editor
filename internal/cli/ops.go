@@ -89,6 +89,7 @@ func (a *app) op(use, name string) *cobra.Command {
 		}
 		return a.apply(cmd, []engine.Call{call})
 	})
+	c.Annotations = map[string]string{"operation": name}
 	for _, f := range reflect.VisibleFields(op.Args) {
 		if f.Anonymous {
 			continue // its fields follow

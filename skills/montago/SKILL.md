@@ -55,6 +55,9 @@ operations can refer to them:
 
 ## Find exact names instead of guessing
 
+`montago agent-instructions` prints a detailed guide and the full reference of the
+installed version. Single lookups:
+
 | Need | Command |
 |---|---|
 | Operations and argument schemas | `montago transaction ops --json` |
