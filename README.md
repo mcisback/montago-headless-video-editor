@@ -64,6 +64,9 @@ that teaches them the `montago` command. To use it in all your projects, copy th
 `skills/montago` folder into your agent's global skills folder, such as
 `~/.claude/skills/` for Claude Code. The `montago` command must be on your `PATH`.
 
+To use Montago with an agent without installing a skill, paste
+[this prompt](skills/montago/PROMPT.md) into the chat.
+
 ## Go SDK
 
 ```go
