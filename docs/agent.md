@@ -373,10 +373,12 @@ loudness.
   for most web video, -16 for podcasts, -23 for European broadcast. It uses one constant
   gain and then a limiter, so it does not fix the balance between voice and music.
 
-There is no automatic ducking. To lower music while someone speaks, put keyframes on
-`db` of the music clip, as in the example below. Find where there is speech with
-`montago media analyze voice.wav --kinds silence`: it is everything outside the silent
-ranges.
+`audio_duck` lowers music while someone speaks: `montago audio duck A2 --voice A1`. It
+finds the sound on the voice tracks and writes keyframes on a `duck` effect of the music
+clips, in addition to their own `gain`. Without `voice`, all other audible tracks count,
+also sound effects. The keyframes do not follow later edits: do this near the end, and
+again after changing the voice or the music, which replaces them. Any sound above
+`silenceDb` counts, not only speech, so a noisy recording needs a higher value.
 
 Tracks are added together without automatic gain. Loud material on several tracks can
 clip, which `audio_normalize` also prevents.
@@ -538,8 +540,8 @@ all at positions before the cut.
 
 ### Clean up a voice and lower music under it
 
-The voice is added as its own clip so that it has a known id. The music starts at -8 dB,
-goes down to -20 dB while there is speech from 1 s to 5 s, and comes back.
+The voice is added as its own clip so that it has a known id. The music plays at -8 dB
+and goes down by another 12 dB while there is sound on the voice track.
 
 ```json
 [
@@ -554,10 +556,8 @@ goes down to -20 dB while there is speech from 1 s to 5 s, and comes back.
   {"op": "effect_add", "args": {"clip": "voice", "type": "equalizer", "params": {"frequency": 3000, "gainDb": 3, "q": 1}}},
   {"op": "effect_add", "args": {"clip": "voice", "type": "compressor", "params": {"thresholdDb": -20, "ratio": 3, "makeupDb": 4}}},
   {"op": "clip_add", "args": {"asset": "music.wav", "track": "A2", "at": "0", "duration": "7s", "id": "music"}},
-  {"op": "keyframe_add", "args": {"clip": "music", "param": "db", "at": "700ms", "value": -8}},
-  {"op": "keyframe_add", "args": {"clip": "music", "param": "db", "at": "1s", "value": -20}},
-  {"op": "keyframe_add", "args": {"clip": "music", "param": "db", "at": "5s", "value": -20}},
-  {"op": "keyframe_add", "args": {"clip": "music", "param": "db", "at": "5500ms", "value": -8}},
+  {"op": "effect_add", "args": {"clip": "music", "type": "gain", "params": {"db": -8}}},
+  {"op": "audio_duck", "args": {"tracks": ["A2"], "voice": ["A1"], "db": -12}},
   {"op": "audio_normalize", "args": {"targetLufs": -16}}
 ]
 ```
@@ -931,7 +931,7 @@ corrections, show the user the error.
 
 These do not exist yet. Say so if the user asks for them: generating music, sound
 effects, pictures or video other than speaking actors; cloning voices; telling speakers apart; reading text in pictures and object recognition;
-automatic ducking; speed ramps, reverse and multicam; masks,
+audio buses; speed ramps, reverse and multicam; masks,
 blend modes, stabilization and tracking; nested sequences; proxies;
 HDR output and camera log conversion; transparent output; image sequences; surround
 sound; exchange with other editors (OpenTimelineIO, EDL, XML).

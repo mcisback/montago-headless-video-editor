@@ -104,6 +104,9 @@ said and when. Then `montago timeline remove-words um uh --all`, or
 `montago timeline remove-ranges 12s-15.5s`. If transcription is `unsupported`, tell the
 user what is missing; never invent what is said.
 
+**Music under speech.** `montago audio duck A2 --voice A1` lowers the music on A2 while
+there is sound on A1. Do it near the end, and again after changing either track.
+
 **Captions.** After transcribing, `montago caption from-speech`; or
 `montago caption import subs.srt --language en`. Then for example
 `montago caption style caption_001 --position bottom --size 60`. `--mode embed` makes them

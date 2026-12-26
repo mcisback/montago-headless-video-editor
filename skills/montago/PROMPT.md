@@ -63,6 +63,7 @@ RECIPES
   montago timeline transcript --words
   montago timeline remove-words um uh --all
   montago timeline remove-ranges 12s-15.5s
+- Music under speech: montago audio duck A2 --voice A1; run it again after later edits.
 - Captions: montago caption from-speech after transcribing, or
   montago caption import subs.srt --language en
   If transcription is not available, ask me for subtitles; never invent speech.
