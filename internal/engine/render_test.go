@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/mcisback/montago-headless-video-editor/internal/effects"
+	"github.com/mcisback/montago-headless-video-editor/internal/errs"
 	"github.com/mcisback/montago-headless-video-editor/internal/media"
 	"github.com/mcisback/montago-headless-video-editor/internal/project"
 	"github.com/mcisback/montago-headless-video-editor/internal/rational"
@@ -711,4 +712,25 @@ func TestStartFramesAtNTSCRates(t *testing.T) {
 		want = append(want, 100+i)
 	}
 	equal(t, "frames", numbers(r.rgb(r.render("", ""))), want)
+}
+
+func (r *rig) fails(code errs.Code, op string, args any) {
+	r.t.Helper()
+	c, err := NewCall(op, args)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	if _, err := r.eng.Apply(context.Background(), "", []Call{c}, false); err == nil || errs.From(err).Code != code {
+		r.t.Errorf("%s: %v, want %s", op, err, code)
+	}
+}
+
+// talk places a coded picture with tones from 1 to 2 s and 4 to 5 s of 6 s.
+func (r *rig) talk() {
+	r.coded("p.mp4", "30", 180, h264...)
+	r.ffmpeg("-i", "p.mp4", "-f", "lavfi", "-i", "aevalsrc='0.3*sin(2*PI*440*t)*(between(t,1,2)+between(t,4,5))':s=48000:d=6", "-c:v", "copy", "-c:a", "pcm_s16le", "talk.mkv")
+	r.do("media_import", MediaImportArgs{Paths: []string{"talk.mkv"}})
+	r.do("track_add", TrackAddArgs{Type: "video"})
+	r.do("track_add", TrackAddArgs{Type: "audio"})
+	r.do("clip_add", ClipAddArgs{Asset: "talk.mkv", Track: "V1", AudioTrack: "A1"})
 }

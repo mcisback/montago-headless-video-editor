@@ -153,7 +153,7 @@ func Probe(ctx context.Context, t *ffmpeg.Tools, path string) (*project.MediaInf
 			}
 		}
 	}
-	if info.Fingerprint, err = fingerprint(path, st.Size()); err != nil {
+	if info.Fingerprint, err = Fingerprint(path); err != nil {
 		return nil, "", err
 	}
 	typ := project.Audio
@@ -215,13 +215,18 @@ func known(s string) string {
 	return s
 }
 
-// fingerprint identifies content cheaply: size plus the first and last MiB.
-func fingerprint(path string, size int64) (string, error) {
+// Fingerprint identifies content cheaply: size plus the first and last MiB.
+func Fingerprint(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	size := st.Size()
 	h := sha256.New()
 	fmt.Fprintf(h, "%d\n", size)
 	const mib = 1 << 20

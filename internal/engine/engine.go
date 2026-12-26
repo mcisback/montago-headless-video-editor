@@ -215,12 +215,15 @@ func (e *Engine) Inspect(ctx context.Context, path string) (*project.MediaInfo, 
 }
 
 // Analyze runs detectors on an asset (by ID or name) or, failing that, a file.
-// Frames are at the project frame rate.
+// Frames are at the project frame rate. Results for a project are kept until the
+// file changes.
 func (e *Engine) Analyze(ctx context.Context, projectPath, target string, o media.AnalyzeOptions) (*media.Analysis, error) {
 	fps := rational.Rational{Num: 30, Den: 1}
 	abs := ""
+	var store *project.Store
 	p, s, err := e.Load(projectPath)
 	if err == nil {
+		store = &s
 		fps = p.Settings.FrameRate
 		if a, aerr := findAsset(p, target); aerr == nil {
 			if abs, err = e.assetPath(s, a); err != nil {
@@ -233,6 +236,22 @@ func (e *Engine) Analyze(ctx context.Context, projectPath, target string, o medi
 	if abs == "" {
 		if abs, err = e.Path(target); err != nil {
 			return nil, err
+		}
+	}
+	return e.analyze(ctx, store, abs, fps, o)
+}
+
+func (e *Engine) analyze(ctx context.Context, store *project.Store, abs string, fps rational.Rational, o media.AnalyzeOptions) (*media.Analysis, error) {
+	cached := ""
+	if store != nil {
+		key, err := contentKey(abs)
+		if err != nil {
+			return nil, err
+		}
+		cached = cacheFile(*store, "analysis", key, fps, o)
+		var a media.Analysis
+		if readCache(cached, &a) {
+			return &a, nil
 		}
 	}
 	info, _, err := media.Probe(ctx, e.Tools, abs)
@@ -259,7 +278,11 @@ func (e *Engine) Analyze(ctx context.Context, projectPath, target string, o medi
 	if o.SilenceDb > 0 || o.SilenceDb < -100 || o.MinSeconds < 0.01 || o.MinSeconds > 3600 || o.SceneScore < 0 || o.SceneScore > 1 {
 		return nil, errs.New(errs.Usage, "analysis thresholds out of range").WithHint("silence -100..0 dB, minimum 0.01..3600 s, scene score 0..1")
 	}
-	return media.Analyze(ctx, e.Tools, abs, info, fps, o)
+	a, err := media.Analyze(ctx, e.Tools, abs, info, fps, o)
+	if err == nil && cached != "" {
+		err = writeCache(cached, a)
+	}
+	return a, err
 }
 
 // RenderRequest selects what to render and how. From and To are times.
