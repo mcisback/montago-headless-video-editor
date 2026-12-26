@@ -14,15 +14,43 @@ Limits of finished features are in [docs/FEATURES.md](docs/FEATURES.md).
 | 2 Non-linear editing | Done |
 | 3 MCP and automation | Done |
 | 4 Professional features | **In progress**: keyframes, titles, captions and most of color done |
-| 5 Advanced workflows | Not started |
-| 6 AI-native production | Not started |
+| 5 Advanced workflows | Started: segmented rendering |
+| 6 Production with external media services | Started: local transcription |
+
+## Order of work
+
+Montago is an editor that agents operate. It will not contain a language model, planner
+or interpreter of instructions ([architecture](ARCHITECTURE.md), D13).
+
+The phases below group features; this is the order in which they are built. The audit of
+2026-12-26 found that an agent could edit but could not see or hear the result, so that
+came first.
+
+| | Slice | State |
+|---|---|---|
+| 1 | Media intelligence and previews | **In progress**: contact sheets, cached analysis and technical checks done; proxies, waveforms, text recognition missing |
+| 2 | Speech recognition and transcript-driven editing | **In progress**: local recognition, cutting by words and silence, captions done; speakers and hosted recognition missing |
+| 3 | Provider system, starting with ElevenLabs | Next |
+| 4 | Automatic mixing: ducking, buses, true-peak limiting | |
+| 5 | Motion graphics and nested sequences | |
+| 6 | More high-level edits: revision preconditions, checkpoints, change summaries | |
+| 7 | Production workflows: manifests, templates, variants, configurable checks | |
+| 8 | Advanced features and performance: render cache, tracking, interchange | |
+
+Found by the audit and by real use, and fixed:
+
+- [x] Sequences with a few hundred clips failed to render
+- [x] Cuts at speeds that are not whole could reach one frame past the end of the source
+- [x] Every clip was open at once, so 20 to 50 clips of a 4K file could exhaust the memory
+- [x] With some FFmpeg versions, files whose sound starts before the picture showed each
+      frame one late
 
 ## Before a first release
 
 - [ ] Choose a license; there is no `LICENSE` file
 - [x] Module path `github.com/mcisback/montago-headless-video-editor`
 - [x] CI passes on Linux, macOS and Windows for every push to `main`
-- [ ] Performance benchmarks; there are none
+- [ ] Performance benchmarks; time and memory have only been measured by hand
 
 ## Phase 1: core engine
 
@@ -72,7 +100,8 @@ Left over from the specification:
 - [~] SDK: titles, keyframes and captions only through the generic `Apply`; no effect or plugin registration
 - [~] Failure recovery: interrupted renders are reported, not resumed
 - [ ] Batch rendering and several output variants from one command
-- [ ] Media quality inspection
+- [~] Media quality inspection: edits and exports are checked with `render check`; sources are not scored
+- [ ] Expected revision as a precondition for edits, named checkpoints
 - [ ] OpenTelemetry
 
 ## Phase 4: professional features
@@ -97,7 +126,8 @@ Remaining, in this order:
          All frames, every Nth frame, a number per second, a range, or only scene changes; PNG or
          JPEG; optional size; names with frame numbers; a JSON list of files and their times
    - [ ] Render a sequence as numbered images
-   - [ ] Proxies, thumbnails, contact sheets, waveforms
+   - [x] Contact sheets of sources and timelines, also as separate frames
+   - [ ] Proxies, audio waveforms
    - [ ] Hardware encoding and capability detection
 4. Text
    - [ ] Shaping for Arabic, Hebrew, Indic, Thai and similar scripts
@@ -127,16 +157,20 @@ Remaining, in this order:
 - [ ] Stabilization, motion tracking
 - [ ] OpenTimelineIO
 - [ ] Plugins: portable mechanism for effects, transitions, analyzers, importers and exporters
-- [ ] Render cache, then segmented and distributed rendering
+- [x] Segmented rendering of large sequences, frame-identical to undivided renders
+- [ ] Lower memory for many layers of 4K video that are visible at once
+- [ ] Render cache, then parallel and distributed rendering
 - [ ] Shot matching
 
-## Phase 6: AI-native production
+## Phase 6: production with external media services
 
 - [ ] Provider registry, capability contracts, credentials
 - [ ] Budgets, cost estimates and approval thresholds (**before the first paid provider**)
 - [ ] Persistent jobs with polling, retry and recovery after a restart
 - [ ] Provenance for generated assets
-- [ ] Transcription, local and hosted; subtitles from speech; transcript-driven editing
+- [x] Local transcription with word times; captions from speech; cutting by words and silence
+- [ ] Hosted transcription; speaker separation; correcting a transcript
+- [ ] Text recognition in pictures
 - [ ] Speech synthesis, starting with ElevenLabs; authorized voice cloning
 - [ ] Sound effects, music, beat detection
 - [ ] Image and video generation
