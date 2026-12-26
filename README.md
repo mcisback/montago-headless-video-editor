@@ -64,6 +64,19 @@ montago render check
 montago timeline contact-sheet --output review.jpg
 ```
 
+## Virtual actors
+
+Register a character from a picture and let it speak, on your own machine:
+
+```bash
+montago avatar add robot.png --name Robo --face-type other --likeness fictional
+montago avatar reference add Robo robot_open.png --role mouth_open
+montago avatar speak Robo --audio voice.wav
+```
+
+Drawn characters work at once. Portraits need a model that you install yourself. See
+[virtual actors](docs/avatars.md) for this, for voices and for the limits.
+
 ## AI agents
 
 Montago is an editor that agents can operate, not an agent: it contains no language
@@ -98,7 +111,7 @@ import "github.com/mcisback/montago-headless-video-editor/pkg/montago"
 
 ## Documentation
 
-- [Command line](docs/cli.md), [MCP server](docs/mcp.md), [editing model](docs/editing.md)
+- [Command line](docs/cli.md), [MCP server](docs/mcp.md), [editing model](docs/editing.md), [virtual actors](docs/avatars.md)
 - [Feature matrix](docs/FEATURES.md), [roadmap](ROADMAP.md)
 - [Specification](SPECIFICATION.md), [architecture](ARCHITECTURE.md), [project schema](schemas/project.v1.schema.json)
 

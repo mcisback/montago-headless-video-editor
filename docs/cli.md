@@ -16,6 +16,9 @@
 | `transition` | `add`, `remove`, `list` |
 | `audio` | `normalize`, `master-gain` |
 | `marker` | `add`, `remove` |
+| `avatar` | `add`, `list`, `inspect`, `update`, `copy`, `remove`, `faces`, `reference`, `voice`, `export`, `import`, `speak`; see [virtual actors](avatars.md) |
+| `provider` | `list`, `inspect`, `prefer`, `allow`, `deny`, `configure` |
+| `job` | `list`, `status`, `cancel` |
 | `render` | (render), `plan`, `check`, `frame`, `scope`, `presets` |
 | `transaction` | `apply`, `ops` |
 | `mcp` | `serve` |
@@ -37,6 +40,8 @@
 - `MONTAGO_WHISPER` selects the [openai-whisper](https://github.com/openai/whisper)
   command, by default `whisper` on the `PATH`, and `MONTAGO_WHISPER_MODELS` the folder
   with its models, by default Whisper's own cache. Montago never downloads a model.
+- `MONTAGO_HOME` selects the folder with the user's actors and provider configuration,
+  and `ELEVENLABS_API_KEY` is the key for that service.
 - `render check` exits with 0 even if it finds problems: read `passed` and `findings`.
 
 ## Transactions

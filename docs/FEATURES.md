@@ -51,7 +51,12 @@ limits. **Planned**: absent; commands fail with `unsupported`.
 | | Image sequences, alpha export, hardware encoding, caching, batch variants | Planned | |
 | Interfaces | CLI, MCP (stdio, Streamable HTTP), Go SDK | Yes | SDK reaches titles, keyframes and captions through `Apply` |
 | | SDK effect and plugin registration, OpenTimelineIO, OpenTelemetry | Planned | |
-| AI | Generation of speech, music, pictures or video; provider system | Planned | |
+| Virtual actors | Libraries of the project and the user, versions, pictures, choosing a person from a group picture, packages, permission record | Yes | Offline |
+| | Footage of an actor speaking a text or a recording, with provenance and reuse | Partial | One actor, one picture, head only. `mouth-poses` is tested with every change; Ditto was tested by hand on Apple Silicon, automatically only with a stand-in |
+| | Speech synthesis | Partial | macOS voices, any local program, ElevenLabs. ElevenLabs was tested against its documented interface, not with a real account |
+| | Provider choice, permission for external services, limit per request | Yes | No total budget or prices |
+| | Body movement, motion transfer, scenes, several actors in a picture, voice cloning | Planned | |
+| Generation | Music, sound effects, pictures, video from text | Planned | |
 
 Tested on macOS (arm64, FFmpeg 9.1) and Linux (Alpine arm64, FFmpeg 6.1), and by CI on
 Linux, macOS and Windows.

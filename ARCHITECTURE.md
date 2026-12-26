@@ -107,6 +107,24 @@ most 24 clips, fewer for large pictures (about 8 in 1080p, 4 in 4K), by successi
 groups of 64 to float files. Nothing is encoded twice and boundaries cannot be seen,
 because frames do not depend on each other and a mix is a sum.
 
+**D17. Generated footage is an asset.** `internal/actor` keeps libraries of characters and
+`internal/provider` the programs that make media. Neither knows the timeline. The engine
+joins them: speech, animation, encoding, checks, then one revision that adds the asset
+with its origin. Providers write raw frames, so encoding and checking exist once.
+
+**D18. The user decides what leaves the computer.** Permission for external services and
+the commands of local programs are in the user's configuration only, because a project can
+come from anyone. The first stated preference decides, and a failure never leads to
+another provider. MCP clients can read this configuration but not change it.
+
+**D19. Models are the user's.** The binary contains only a small worker for Ditto, run by
+the user's Python. Nothing is downloaded. The worker replaces the face detection models,
+whose license forbids commercial use, by MediaPipe.
+
+**D20. Jobs are visible across processes.** A running job rewrites its record every two
+seconds; a record that is not refreshed belongs to a dead process. Cancelling from
+elsewhere leaves a file that the owner looks for. There is no daemon.
+
 ## Known limits
 
 - Stretches are rendered one after another and are not cached: a small change renders
