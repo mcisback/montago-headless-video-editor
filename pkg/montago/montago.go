@@ -59,6 +59,8 @@ type (
 	TranscribeResult = engine.TranscribeResult
 	Transcript       = engine.TranscriptView
 	ContactSheet     = engine.SheetResult
+	CheckReport      = engine.CheckReport
+	Finding          = engine.Finding
 
 	Analysis       = media.Analysis
 	AnalyzeOptions = media.AnalyzeOptions
@@ -289,6 +291,14 @@ type ContactSheetOptions struct {
 func (p *Project) ContactSheet(ctx context.Context, o ContactSheetOptions) (*ContactSheet, error) {
 	return p.eng.ContactSheet(ctx, engine.SheetRequest{Project: p.path, Sequence: o.Sequence, Asset: o.Asset, At: o.At, From: o.From, To: o.To, Count: o.Count,
 		Shots: o.Shots, Columns: o.Columns, Width: o.Width, Output: o.Output, Dir: o.FramesDir, Overwrite: o.Overwrite})
+}
+
+// CheckOptions selects a range, or File, an export of the whole sequence.
+type CheckOptions struct{ Sequence, From, To, File string }
+
+// Check finds technical problems in the project and its rendered result.
+func (p *Project) Check(ctx context.Context, o CheckOptions) (*CheckReport, error) {
+	return p.eng.Check(ctx, engine.CheckRequest{Project: p.path, Sequence: o.Sequence, From: o.From, To: o.To, File: o.File})
 }
 
 // RenderOptions selects a range and output. From and To are times such as "2s".

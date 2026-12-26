@@ -163,24 +163,43 @@ func (e *Engine) Validate(ctx context.Context, path string) (*ValidationReport, 
 		return nil, err
 	}
 	r := &ValidationReport{Problems: append([]string{}, p.Problems()...)}
+	bad, err := e.checkMedia(ctx, p, s)
+	if err != nil {
+		return nil, err
+	}
+	for _, x := range bad {
+		r.Problems = append(r.Problems, "asset "+x.asset+": "+x.err.Error())
+	}
+	r.Valid = len(r.Problems) == 0
+	return r, nil
+}
+
+type badAsset struct {
+	asset   string
+	err     error
+	changed bool // usable, but not the file that was imported
+}
+
+func (e *Engine) checkMedia(ctx context.Context, p *project.Project, s project.Store) ([]badAsset, error) {
+	var out []badAsset
 	for _, a := range p.Assets {
+		changed := false
 		abs, err := e.assetPath(s, a)
 		if err == nil {
 			var info *project.MediaInfo
 			info, _, err = media.Probe(ctx, e.Tools, abs)
 			if err == nil && a.Media != nil && a.Media.Fingerprint != "" && a.Media.Fingerprint != info.Fingerprint {
-				err = errs.New(errs.Media, "%s changed since import; run media relink to refresh it", a.Path)
+				changed, err = true, errs.New(errs.Media, "%s changed since import; run media relink to refresh it", a.Path)
 			}
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		if err != nil {
-			r.Problems = append(r.Problems, "asset "+a.ID+": "+err.Error())
+			out = append(out, badAsset{a.ID, err, changed})
 		}
 	}
-	r.Valid = len(r.Problems) == 0
-	return r, nil
+	return out, nil
 }
 
 // StepResult reports an undo or redo.

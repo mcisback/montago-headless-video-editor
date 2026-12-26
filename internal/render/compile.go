@@ -627,15 +627,7 @@ func (c *compiler) captionImage(t PlanCaptions, content string) (*image.NRGBA, e
 	if err != nil {
 		return nil, err
 	}
-	w, h := img.Rect.Dx(), img.Rect.Dy()
-	x, y := (set.Width-w)/2, set.Height-h-set.Height/20
-	switch t.Position {
-	case "middle":
-		y = (set.Height - h) / 2
-	case "top":
-		y = set.Height / 20
-	}
-	draw.Draw(canvas, img.Rect.Add(image.Pt(x, y)), img, image.Point{}, draw.Src)
+	draw.Draw(canvas, img.Rect.Add(t.place(img.Rect.Size(), set)), img, image.Point{}, draw.Src)
 	return canvas, nil
 }
 

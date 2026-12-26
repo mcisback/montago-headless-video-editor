@@ -165,6 +165,21 @@ func wrap(face font.Face, content string, limit fixed.Int26_6) []string {
 	return lines
 }
 
+// Lines returns how many lines text is drawn on.
+func (f *Fonts) Lines(content string, s Style, canvasW, canvasH int) (int, error) {
+	s = withDefaults(s, canvasH)
+	x, err := f.load(s.Font, s.Bold)
+	if err != nil {
+		return 0, err
+	}
+	face, err := opentype.NewFace(x, &opentype.FaceOptions{Size: s.Size, DPI: 72, Hinting: font.HintingNone})
+	if err != nil {
+		return 0, err
+	}
+	defer face.Close()
+	return len(wrap(face, content, fixed.Int26_6(s.MaxWidth*float64(canvasW)*64))), nil
+}
+
 // Draw rasterizes text to a tightly fitting image with transparency.
 func (f *Fonts) Draw(content string, s Style, canvasW, canvasH int) (*image.NRGBA, error) {
 	if err := f.Check(content, s); err != nil {

@@ -330,7 +330,7 @@ func (a *app) renderCmd() *cobra.Command {
 	scope.Flags().StringVar(&seq, "sequence", "", "sequence id (default the first)")
 	scope.Flags().BoolVar(&over, "overwrite", false, "replace an existing file")
 
-	c.AddCommand(planCmd, frame, scope, command("presets", "List output presets", cobra.NoArgs, func(*cobra.Command, []string) error {
+	c.AddCommand(planCmd, frame, scope, a.checkCmd(), command("presets", "List output presets", cobra.NoArgs, func(*cobra.Command, []string) error {
 		return a.emit(render.Presets(), func(w io.Writer) {
 			for _, p := range render.Presets() {
 				ok := ""

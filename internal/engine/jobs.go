@@ -31,6 +31,7 @@ const (
 const (
 	RenderJob     = "render"     // the result is a *render.Result
 	TranscribeJob = "transcribe" // the result is a *TranscribeResult
+	CheckJob      = "check"      // the result is a *CheckReport
 )
 
 // Job is work done in the background. Its record is kept beside the project.
@@ -113,6 +114,18 @@ func (m *Jobs) Transcribe(ctx context.Context, r TranscribeRequest) (*Job, error
 		return nil, err
 	}
 	return m.start(s, TranscribeJob, "", 0, func(ctx context.Context, _ func(render.Progress)) (any, error) { return m.eng.transcribe(ctx, t) })
+}
+
+// Check starts a quality check.
+func (m *Jobs) Check(_ context.Context, r CheckRequest) (*Job, error) {
+	if _, _, err := m.eng.Load(r.Project); err != nil {
+		return nil, err
+	}
+	s, err := m.eng.Store(r.Project)
+	if err != nil {
+		return nil, err
+	}
+	return m.start(s, CheckJob, "", 0, func(ctx context.Context, _ func(render.Progress)) (any, error) { return m.eng.Check(ctx, r) })
 }
 
 type work func(ctx context.Context, report func(render.Progress)) (any, error)

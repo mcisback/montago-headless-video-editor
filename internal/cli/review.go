@@ -118,3 +118,42 @@ func (a *app) sheetCmd(ofAsset bool) *cobra.Command {
 	c.MarkFlagRequired("output")
 	return c
 }
+
+func (a *app) checkCmd() *cobra.Command {
+	var r engine.CheckRequest
+	c := command("check", "Find technical problems in the edit: gaps, black, frozen or silent parts, clipping, lost sync, unreadable text", cobra.NoArgs, func(c *cobra.Command, _ []string) error {
+		r.Project = a.project
+		v, err := a.eng.Check(c.Context(), r)
+		if err != nil {
+			return err
+		}
+		return a.emit(v, func(w io.Writer) {
+			for _, f := range v.Findings {
+				at := f.Timecode
+				if at == "" {
+					at = "-"
+				}
+				fmt.Fprintf(w, "%-7s %-11s %s: %s", f.Severity, at, f.Code, f.Message)
+				if ids := append(append(append([]string{}, f.Clips...), f.Cues...), f.Assets...); len(ids) > 0 {
+					fmt.Fprintf(w, " [%s]", strings.Join(ids, " "))
+				}
+				fmt.Fprintln(w)
+				if f.Hint != "" {
+					fmt.Fprintln(w, "        "+f.Hint)
+				}
+			}
+			for code, n := range v.Omitted {
+				fmt.Fprintf(w, "and %d more of %s\n", n, code)
+			}
+			if l := v.Loudness; l != nil && l.IntegratedLufs != nil && l.TruePeakDb != nil {
+				fmt.Fprintf(w, "loudness %.1f LUFS, peak %.1f dBFS\n", *l.IntegratedLufs, *l.TruePeakDb)
+			}
+			fmt.Fprintf(w, "%d errors, %d warnings\n", v.Errors, v.Warnings)
+		})
+	})
+	c.Flags().StringVar(&r.Sequence, "sequence", "", "sequence id (default the first)")
+	c.Flags().StringVar(&r.From, "from", "", "start of the range to check")
+	c.Flags().StringVar(&r.To, "to", "", "end of the range, exclusive")
+	c.Flags().StringVar(&r.File, "file", "", "check this export of the sequence instead of rendering a draft")
+	return c
+}

@@ -333,3 +333,13 @@ func (p *Plan) effectValues(e *project.Effect) effects.Values {
 	s, _ := effects.Lookup(e.Type)
 	return s.Values(e.Params).Animate(e.Keyframes)
 }
+
+// Asset returns an asset the plan uses, or nil.
+func (p *Plan) Asset(id string) *PlanAsset {
+	for i := range p.Assets {
+		if p.Assets[i].ID == id {
+			return &p.Assets[i]
+		}
+	}
+	return nil
+}

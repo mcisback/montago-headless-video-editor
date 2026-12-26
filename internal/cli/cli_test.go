@@ -122,6 +122,11 @@ func TestSpecificationWorkflow(t *testing.T) {
 	}
 	fails(t, dir, 5, "conflict", "timeline", "contact-sheet", "--output", "sheet.jpg")
 	fails(t, dir, 4, "not_found", "timeline", "transcript")
+	var report struct{ Findings []struct{ Code string } }
+	json.Unmarshal(ok(t, dir, "render", "check"), &report)
+	if len(report.Findings) == 0 || report.Findings[0].Code != "gap" { // the first ten seconds
+		t.Errorf("check: %+v", report)
+	}
 	ok(t, dir, "timeline", "remove-ranges", "0-10s", "--dry-run")
 	ok(t, dir, "timeline", "remove-ranges", "0-5s", "5s-10s", "--keep-tracks", "A1")
 	json.Unmarshal(ok(t, dir, "timeline", "inspect"), &v)

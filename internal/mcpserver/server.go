@@ -381,6 +381,17 @@ func (s *server) addTools() {
 		res.Content = append(res.Content, &mcp.ImageContent{Data: r.JPEG, MIMEType: "image/jpeg"})
 		return res, nil
 	})
+	type checkArgs struct {
+		sequenceArgs
+		From        string `json:"from,omitempty" jsonschema:"start of the range to check"`
+		To          string `json:"to,omitempty" jsonschema:"end of the range, exclusive"`
+		File        string `json:"file,omitempty" jsonschema:"check this export of the sequence instead of rendering a draft"`
+		WaitSeconds *int   `json:"waitSeconds,omitempty" jsonschema:"wait up to this long, at most 50, for the job to finish; default 45"`
+	}
+	tool(s, "render_check", "Find technical problems by examining the rendered picture and sound: gaps, black, frozen or silent parts, clipping, lost sync, text that is cut off, overlapping or too fast to read. Returns a job whose result lists findings with positions, ids and hints. Passing does not mean that the edit is good: look at it with contact_sheet.", false, func(ctx context.Context, a checkArgs) (any, error) {
+		j, err := s.jobs.Check(ctx, engine.CheckRequest{Project: a.Project, Sequence: a.Sequence, From: a.From, To: a.To, File: a.File})
+		return s.follow(ctx, a.Project, j, err, a.WaitSeconds)
+	})
 	tool(s, "transaction_apply", "Apply several editing operations as one revision: all succeed or nothing changes.", false, func(ctx context.Context, a transactionArgs) (any, error) {
 		calls := make([]engine.Call, len(a.Operations))
 		for i, o := range a.Operations {
@@ -404,7 +415,7 @@ func (s *server) addTools() {
 	tool(s, "render_start", "Start rendering in the background and return a job. Later edits do not affect it.", false, func(ctx context.Context, a renderArgs) (any, error) {
 		return s.jobs.Start(ctx, a.request())
 	})
-	tool(s, "render_status", "Show a background job, of a render or transcription, optionally waiting for it.", true, func(ctx context.Context, a jobArgs) (any, error) {
+	tool(s, "render_status", "Show a background job, of a render, transcription or check, optionally waiting for it.", true, func(ctx context.Context, a jobArgs) (any, error) {
 		return s.jobs.Get(ctx, a.Project, a.Job, time.Duration(max(0, min(a.WaitSeconds, 50)))*time.Second)
 	})
 	tool(s, "render_cancel", "Cancel a background job.", false, func(ctx context.Context, a jobArgs) (any, error) { return s.jobs.Cancel(ctx, a.Project, a.Job) })
