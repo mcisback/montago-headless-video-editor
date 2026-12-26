@@ -165,9 +165,18 @@ func (m *Jobs) run(ctx context.Context, a *activeJob, do work) {
 		defer m.mu.Unlock()
 		f(&a.job)
 		if save {
-			a.save() // the in-memory record stays authoritative while we run
+			// The record in memory counts while we run, so a missed beat does no harm.
+			// But the last one must be written: Windows refuses while another process reads.
+			for i := 0; a.save() != nil && a.job.done() && i < 20; i++ {
+				time.Sleep(50 * time.Millisecond)
+			}
 		}
 	}
+	ended, beaten := make(chan struct{}), make(chan struct{})
+	go func() {
+		m.beat(a, update, ended)
+		close(beaten)
+	}()
 	var res any
 	var err error
 	select {
@@ -180,6 +189,8 @@ func (m *Jobs) run(ctx context.Context, a *activeJob, do work) {
 		})
 		<-m.slots
 	}
+	close(ended)
+	<-beaten
 	update(func(j *Job) {
 		now := time.Now().UTC()
 		j.Finished = &now
@@ -193,6 +204,33 @@ func (m *Jobs) run(ctx context.Context, a *activeJob, do work) {
 			}
 		}
 	}, true)
+}
+
+// A running job rewrites its record regularly. This shows other processes its
+// progress, and that it is alive.
+const (
+	beatEvery  = 2 * time.Second
+	beatsStale = 15 * time.Second
+)
+
+// beat keeps the record fresh and looks for a request to cancel from another
+// process, a file beside the record.
+func (m *Jobs) beat(a *activeJob, update func(func(*Job), bool), ended <-chan struct{}) {
+	request := a.file + ".cancel"
+	defer os.Remove(request)
+	t := time.NewTicker(beatEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ended:
+			return
+		case <-t.C:
+			if _, err := os.Lstat(request); err == nil {
+				a.cancel()
+			}
+			update(func(*Job) {}, true)
+		}
+	}
 }
 
 var jobRE = regexp.MustCompile(`^job_[a-z0-9]{1,32}$`)
@@ -210,7 +248,18 @@ func (m *Jobs) Get(ctx context.Context, projectPath, id string, wait time.Durati
 		if err != nil {
 			return nil, err
 		}
-		return readJob(filepath.Join(jobDir(s), id+".json"))
+		file := filepath.Join(jobDir(s), id+".json")
+		for deadline := time.Now().Add(wait); ; {
+			j, err := readJob(file)
+			if err != nil || j.done() || !time.Now().Before(deadline) {
+				return j, err
+			}
+			select {
+			case <-time.After(min(500*time.Millisecond, time.Until(deadline))):
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
 	}
 	if wait > 0 {
 		t := time.NewTimer(wait)
@@ -240,7 +289,7 @@ func readJob(file string) (*Job, error) {
 	if j.Kind == "" { // written before there were other kinds
 		j.Kind = RenderJob
 	}
-	if !j.done() {
+	if st, err := os.Stat(file); !j.done() && err == nil && time.Since(st.ModTime()) > beatsStale {
 		j.State = Interrupted
 	}
 	return j, nil
@@ -252,6 +301,12 @@ func (m *Jobs) Cancel(ctx context.Context, projectPath, id string) (*Job, error)
 	m.mu.Unlock()
 	if a != nil {
 		a.cancel()
+	} else if j, err := m.Get(ctx, projectPath, id, 0); err != nil || j.done() {
+		return j, err
+	} else if s, err := m.eng.Store(projectPath); err != nil {
+		return nil, err
+	} else if err := project.WriteAtomic(filepath.Join(jobDir(s), id+".json.cancel"), nil); err != nil {
+		return nil, err
 	}
 	return m.Get(ctx, projectPath, id, 10*time.Second)
 }
