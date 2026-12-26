@@ -65,8 +65,15 @@ func Exec(ctx context.Context, bin string, args []string, stdout, stderr io.Writ
 
 // ExecIn is Exec with a working directory.
 func ExecIn(ctx context.Context, dir, bin string, args []string, stdout, stderr io.Writer) error {
+	return execFrom(ctx, dir, bin, args, nil, stdout, stderr)
+}
+
+func execFrom(ctx context.Context, dir, bin string, args []string, stdin *os.File, stdout, stderr io.Writer) error {
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = dir
+	if stdin != nil { // a nil *os.File must not become a non-nil io.Reader
+		cmd.Stdin = stdin
+	}
 	if runtime.GOOS != "windows" {
 		// Interrupt lets FFmpeg close files; WaitDelay kills it if it hangs.
 		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
@@ -106,8 +113,8 @@ func Input(path string, opts ...string) []string {
 }
 
 // RunProgress runs ffmpeg and reports the number of output frames and the output
-// time in microseconds as it advances.
-func (t *Tools) RunProgress(ctx context.Context, dir string, args []string, report func(frame, micros int64)) error {
+// time in microseconds as it advances. stdin may be nil.
+func (t *Tools) RunProgress(ctx context.Context, dir string, args []string, stdin *os.File, report func(frame, micros int64)) error {
 	pr, pw := io.Pipe()
 	done := make(chan struct{})
 	go func() {
@@ -128,7 +135,7 @@ func (t *Tools) RunProgress(ctx context.Context, dir string, args []string, repo
 		}
 		io.Copy(io.Discard, pr)
 	}()
-	err := ExecIn(ctx, dir, t.FFmpeg, append([]string{"-progress", "pipe:1"}, args...), pw, nil)
+	err := execFrom(ctx, dir, t.FFmpeg, append([]string{"-progress", "pipe:1"}, args...), stdin, pw, nil)
 	pw.Close()
 	<-done
 	return err

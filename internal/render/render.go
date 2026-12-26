@@ -1,7 +1,6 @@
 package render
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"maps"
@@ -208,24 +207,55 @@ func Preflight(ctx context.Context, t *ffmpeg.Tools, p *Plan) error {
 
 // Commands returns the FFmpeg argument vectors a render would run. With
 // loudness normalization, the gain in the encode pass is a placeholder of 0 dB.
+// Large sequences take several: submixes first, then stretches of the picture,
+// whose output is piped to the last command.
 func Commands(t *ffmpeg.Tools, p *Plan, o Output) ([][]string, error) {
 	pr, err := o.Check(t, p)
 	if err != nil {
 		return nil, err
 	}
 	var out [][]string
+	add := func(inv *invocation, err error) error {
+		if err == nil {
+			err = t.RequireFilters(sorted(inv.filters)...)
+		}
+		if err == nil {
+			out = append(out, inv.args)
+		}
+		return err
+	}
 	var gain *float64
-	if p.Loudness != nil && len(p.Audio) > 0 && pr.AudioEncoder != "" {
-		out, gain = append(out, measureArgs(p).args), new(float64)
+	if pr.AudioEncoder != "" {
+		var mixes []submix
+		p, mixes = p.mixdown("")
+		for _, m := range mixes {
+			if err := add(m.args(), nil); err != nil {
+				return nil, err
+			}
+		}
+		if p.Loudness != nil && len(p.Audio) > 0 {
+			inv := measureArgs(p)
+			if err := add(&inv, nil); err != nil {
+				return nil, err
+			}
+			gain = new(float64)
+		}
 	}
-	inv, err := encodeArgs(p, o, pr, gain)
-	if err != nil {
+	cuts := p.stretches()
+	piped := pr.VideoEncoder != "" && len(cuts) > 2
+	if piped {
+		for i := range len(cuts) - 1 {
+			if err := add(frameArgs(p.pictures(cuts[i], cuts[i+1]), o, pr)); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if err := add(encodeArgs(p, o, pr, gain, piped)); err != nil {
 		return nil, err
 	}
-	if err := t.RequireFilters(sorted(inv.filters)...); err != nil {
-		return nil, err
-	}
-	return append(out, append(inv.args, "file:"+o.Path)), nil
+	last := len(out) - 1
+	out[last] = append(out[last], "file:"+o.Path)
+	return out, nil
 }
 
 // workdir writes an invocation's files to a new temporary directory. Long filter
@@ -277,27 +307,33 @@ func Run(ctx context.Context, t *ffmpeg.Tools, p *Plan, o Output, report func(Pr
 		report = func(Progress) {}
 	}
 	warnings := slices.Clone(p.Warnings)
-	var gain *float64
-	if p.Loudness != nil && len(p.Audio) > 0 && pr.AudioEncoder != "" {
-		report(Progress{Stage: "measure", Frames: p.Frames})
-		inv := measureArgs(p)
-		dir, args, clean, err := workdir(t, &inv)
+	if pr.AudioEncoder != "" {
+		q, clean, err := p.premix(ctx, t)
 		if err != nil {
 			return nil, err
 		}
 		defer clean()
-		var log bytes.Buffer
-		if err := ffmpeg.ExecIn(ctx, dir, t.FFmpeg, args, nil, &log); err != nil {
+		p = q
+	}
+	var gain *float64
+	if p.Loudness != nil && len(p.Audio) > 0 && pr.AudioEncoder != "" {
+		report(Progress{Stage: "measure", Frames: p.Frames})
+		m, err := MeasureMix(ctx, t, p)
+		if err != nil {
 			return nil, err
 		}
-		if m := media.ParseLoudness(log.String()); m.IntegratedLufs != nil {
+		if m.IntegratedLufs != nil {
 			g := p.Loudness.TargetLufs - *m.IntegratedLufs
 			gain = &g
 		} else {
 			warnings = append(warnings, "the mix is silent; loudness was not normalized")
 		}
 	}
-	inv, err := encodeArgs(p, o, pr, gain)
+	cuts := p.stretches()
+	if pr.VideoEncoder == "" {
+		cuts = nil
+	}
+	inv, err := encodeArgs(p, o, pr, gain, len(cuts) > 2)
 	if err != nil {
 		return nil, err
 	}
@@ -314,13 +350,8 @@ func Run(ctx context.Context, t *ffmpeg.Tools, p *Plan, o Output, report func(Pr
 	f.Close()
 	defer os.Remove(partial)
 	inv.args = append([]string{"-y"}, append(inv.args, "file:"+partial)...)
-	dir, args, clean, err := workdir(t, inv)
-	if err != nil {
-		return nil, err
-	}
-	defer clean()
 	total := float64(rational.Round(micros(rational.Seconds(p.Frames, p.Settings.FrameRate))))
-	err = t.RunProgress(ctx, dir, args, func(frame, us int64) {
+	err = encode(ctx, t, p, o, pr, inv, cuts, func(frame, us int64) {
 		pct := 100 * float64(us) / total
 		if pr.VideoEncoder != "" {
 			pct = 100 * float64(frame) / float64(p.Frames)

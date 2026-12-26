@@ -52,7 +52,10 @@ type compiler struct {
 	files map[string][]byte
 	fonts text.Fonts
 	sdr   map[string]string // conversion tables for HDR sources
-	err   error             // first failure to generate a file
+	// base is the sample at which the mix starts. Starting at the first sound
+	// instead of 0 saves generating the silence before it for every clip.
+	base int64
+	err  error // first failure to generate a file
 }
 
 func newCompiler(p *Plan) *compiler {
@@ -927,8 +930,8 @@ func (c *compiler) audioItem(it AudioItem) string {
 	if it.GainDb != 0 {
 		f = append(f, "volume="+fnum(it.GainDb)+"dB")
 	}
-	if start > 0 {
-		f = append(f, fmt.Sprintf("adelay=%dS:all=1", start))
+	if start > c.base {
+		f = append(f, fmt.Sprintf("adelay=%dS:all=1", start-c.base))
 	}
 	out := c.label("a")
 	c.chain(fmt.Sprintf("[%d:%d]", in, a.Media.Audio.Index), f, out)
@@ -939,6 +942,12 @@ func (c *compiler) audioItem(it AudioItem) string {
 // correction. With measure, the result is the whole unprocessed mix.
 func (c *compiler) audio(normalizeDb *float64, measure bool) string {
 	var in strings.Builder
+	if !measure {
+		c.base = c.samples(c.plan.From)
+		for _, it := range c.plan.Audio {
+			c.base = min(c.base, c.samples(it.Start))
+		}
+	}
 	for _, it := range c.plan.Audio {
 		in.WriteString(c.audioItem(it))
 	}
@@ -958,7 +967,7 @@ func (c *compiler) audio(normalizeDb *float64, measure bool) string {
 		if normalizeDb != nil {
 			f = append(f, fmt.Sprintf("alimiter=limit=%s:level=0:latency=1", fnum(dbToLinear(c.plan.Loudness.PeakDb))))
 		}
-		from, to := c.samples(c.plan.From), c.samples(c.plan.From+c.plan.Frames)
+		from, to := c.samples(c.plan.From)-c.base, c.samples(c.plan.From+c.plan.Frames)-c.base
 		f = append(f, fmt.Sprintf("apad=whole_len=%d", to), fmt.Sprintf("atrim=start_sample=%d:end_sample=%d", from, to), "asetpts=N/SR/TB")
 	}
 	c.chain(in.String(), f, out)
@@ -983,25 +992,43 @@ func measureArgs(p *Plan) invocation {
 	return invocation{append(c.args("info"), "-map", out, "-f", "null", "-"), c.files, c.filters}
 }
 
-// encodeArgs is the output pass, without the output path.
-func encodeArgs(p *Plan, o Output, pr Preset, normalizeDb *float64) (*invocation, error) {
+// finish lists the filters that turn the composite into the preset's format.
+func finish(p *Plan, o Output, pr Preset) []string {
+	w, h := o.size(p, pr)
+	f := []string{}
+	if w != p.Settings.Width || h != p.Settings.Height {
+		f = append(f, fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bicubic", w, h), fmt.Sprintf("pad=%d:%d:-1:-1", w, h), "setsar=1")
+	}
+	if strings.HasPrefix(pr.PixelFormat, "yuv") {
+		return append(f, "scale=out_color_matrix=bt709:out_range=tv", "format="+pr.PixelFormat, tagged)
+	}
+	return append(f, "format="+pr.PixelFormat)
+}
+
+const tagged = "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
+
+// encodeArgs is the output pass, without the output path. With piped, finished
+// frames are read from standard input.
+func encodeArgs(p *Plan, o Output, pr Preset, normalizeDb *float64, piped bool) (*invocation, error) {
 	c := newCompiler(p)
 	var maps, enc []string
 	if pr.VideoEncoder != "" {
-		v := c.video()
-		w, h := o.size(p, pr)
-		f := []string{}
-		if w != p.Settings.Width || h != p.Settings.Height {
-			f = append(f, fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bicubic", w, h), fmt.Sprintf("pad=%d:%d:-1:-1", w, h), "setsar=1")
-		}
-		if strings.HasPrefix(pr.PixelFormat, "yuv") {
-			f = append(f, "scale=out_color_matrix=bt709:out_range=tv", "format="+pr.PixelFormat,
-				"setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv")
-			enc = append(enc, "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv")
+		yuv := strings.HasPrefix(pr.PixelFormat, "yuv")
+		if piped {
+			w, h := o.size(p, pr)
+			c.inputs = append(c.inputs, "-f", "rawvideo", "-pixel_format", pr.PixelFormat, "-video_size", fmt.Sprintf("%dx%d", w, h), "-framerate", p.Settings.FrameRate.String(), "-i", "pipe:0")
+			c.nInputs++
+			f := []string{"setsar=1"}
+			if yuv {
+				f = append(f, tagged)
+			}
+			c.chain("[0:0]", f, "[vout]")
 		} else {
-			f = append(f, "format="+pr.PixelFormat)
+			c.chain(c.video(), finish(p, o, pr), "[vout]")
 		}
-		c.chain(v, f, "[vout]")
+		if yuv {
+			enc = append(enc, "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv")
+		}
 		maps = append(maps, "-map", "[vout]")
 		// The graph emits exactly p.Frames frames. -frames:v must not be added: on
 		// reaching it, FFmpeg drops the last partial audio packet.
