@@ -171,3 +171,27 @@ func TestInvariantsUnderRandomEdits(t *testing.T) {
 		}
 	}
 }
+
+// Source positions are rounded at speeds that are not whole. A cut in a clip that
+// uses its source to the end must not round past it.
+func TestCutsAtOddSpeedsStayWithinTheSource(t *testing.T) {
+	for at := int64(1); at < 400; at += 7 {
+		for _, op := range []func(*Editor) error{
+			func(e *Editor) error { _, _, err := e.SplitClip("clip_001", at, false); return err },
+			func(e *Editor) error {
+				_, err := e.AddClip(NewClip{AssetID: "av", Track: "V1", AudioTrack: "A1", At: 0, Duration: at, Mode: Overwrite})
+				return err
+			},
+		} {
+			e := fixture()
+			must(e.AddClip(NewClip{AssetID: "av", Track: "V1", AudioTrack: "A1", Duration: 600}))(t)
+			must(e.SetSpeed("clip_001", rational.Rational{Num: 3, Den: 2}, false, false))(t)
+			if err := op(e); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.P.Validate(); err != nil {
+				t.Fatalf("at %d: %v", at, err)
+			}
+		}
+	}
+}

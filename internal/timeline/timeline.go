@@ -146,11 +146,18 @@ func overlapping(t *project.Track, from, to int64) *project.Clip {
 	return nil
 }
 
-func trimHead(c *project.Clip, n int64) {
+func (e *Editor) trimHead(c *project.Clip, n int64) {
+	limit, bounded := e.P.SourceLimit(e.P.Asset(c.AssetID))
+	bounded = bounded && c.SourceOutFrames() <= limit
 	c.SourceInFrames += c.SourceFrames(n)
 	c.TimelineStartFrames += n
 	c.DurationFrames -= n
 	c.ShiftKeyframes(-n)
+	// At speeds that are not whole, both ends are rounded, which together can pass
+	// the end of the source by a frame.
+	if over := c.SourceOutFrames() - limit; bounded && over > 0 {
+		c.SourceInFrames -= over
+	}
 }
 
 func clone(c *project.Clip) *project.Clip {
@@ -199,7 +206,7 @@ func (e *Editor) adopt(t *project.Track, c *project.Clip) {
 func (e *Editor) cut(t *project.Track, c *project.Clip, at int64) *project.Clip {
 	n := at - c.TimelineStartFrames
 	right := clone(c)
-	trimHead(right, n)
+	e.trimHead(right, n)
 	right.LinkID = ""
 	c.DurationFrames = n
 	zero := func(list []*project.Effect, key string) {
@@ -246,7 +253,7 @@ func (e *Editor) place(t *project.Track, c *project.Clip, mode string) error {
 			case o.TimelineStartFrames < from:
 				o.DurationFrames = from - o.TimelineStartFrames
 			case o.End() > to:
-				trimHead(o, to-o.TimelineStartFrames)
+				e.trimHead(o, to-o.TimelineStartFrames)
 			default:
 				detach(t, o)
 			}
@@ -527,11 +534,11 @@ func (e *Editor) TrimClip(id string, in, out *int64, ripple, unlinked bool) ([]*
 		if ripple {
 			shift(m.t, end, -(head + tail))
 			start := c.TimelineStartFrames
-			trimHead(c, head)
+			e.trimHead(c, head)
 			c.TimelineStartFrames = start
 			c.DurationFrames -= tail
 		} else {
-			trimHead(c, head)
+			e.trimHead(c, head)
 			c.DurationFrames -= tail
 			detach(m.t, c)
 			if err := e.place(m.t, c, Strict); err != nil {
@@ -636,7 +643,7 @@ func (e *Editor) roll(left, right *project.Clip, by int64) error {
 		return errs.New(errs.Validation, "moving the cut by %d frames would remove clip %s or %s", by, left.ID, right.ID)
 	}
 	left.DurationFrames += by
-	trimHead(right, by)
+	e.trimHead(right, by)
 	if err := e.checkSource(left); err != nil {
 		return err
 	}
@@ -685,7 +692,7 @@ func (e *Editor) SlideClip(id string, by int64) ([]*project.Clip, error) {
 		}
 		prev.DurationFrames += by
 		m.c.TimelineStartFrames += by
-		trimHead(next, by)
+		e.trimHead(next, by)
 		for _, c := range []*project.Clip{prev, next} {
 			if err := e.checkSource(c); err != nil {
 				return nil, err
