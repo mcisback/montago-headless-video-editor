@@ -1,6 +1,6 @@
 ---
 name: montago
-description: Edit and render video from the command line with Montago, a headless non-linear editor. Use when asked to cut, trim, join, or assemble video or audio files; remove silence, filler words or spoken passages; transcribe speech and make captions from it; review footage with contact sheets; check an edit or export for technical problems; add transitions, titles, captions or subtitles, watermarks, music, fades, zooms or other animation; make a vertical or social version; normalize loudness; or inspect, change or render a montago.json project. Prefer it over hand-written ffmpeg filter graphs for anything with more than one edit. Not for generating media with AI or plain format conversion.
+description: Edit and render video from the command line with Montago, a headless non-linear editor. Use when asked to cut, trim, join, or assemble video or audio files; remove silence, filler words or spoken passages; transcribe speech and make captions from it; review footage with contact sheets; check an edit or export for technical problems; add transitions, titles, captions or subtitles, watermarks, music, fades, zooms or other animation; make a vertical or social version; register a virtual actor or avatar from a picture and make it speak; normalize loudness; or inspect, change or render a montago.json project. Prefer it over hand-written ffmpeg filter graphs for anything with more than one edit. Not for generating other media with AI or plain format conversion.
 ---
 
 # Montago
@@ -109,6 +109,13 @@ user what is missing; never invent what is said.
 `montago caption style caption_001 --position bottom --size 60`. `--mode embed` makes them
 selectable instead of burned in. Read them through: recognition gets names wrong.
 
+**Talking actor.** `montago avatar add oliver.png --name Oliver`, then
+`montago avatar speak Oliver --audio voice.wav`, or `--text` with a voice. The footage
+becomes an asset. Ask the user whether the person may be animated and record the answer
+with `montago avatar update Oliver --likeness ...`; never assume it. `montago provider list`
+shows what is ready. Only the user sets up providers or allows external services. Only
+the head moves; for a conversation, make each line and cut between the actors.
+
 **Check.** `montago render check` finds gaps, black, frozen or silent parts, clipping,
 lost sync and unreadable text; `--file final.mp4` checks an export. `passed` means no
 technical error, not that the edit is good: look at a contact sheet too.
@@ -133,7 +140,7 @@ show lost detail. Add `--kind parade --output scope.png` to look for a color cas
 - Existing files are not replaced. Pass `--overwrite` only for files you made or the
   user agreed to replace.
 - `unsupported` means the feature does not exist yet, such as proxies, speed ramps,
-  reverse playback, nested sequences or AI generation. Say so rather than faking it.
+  reverse playback, nested sequences, or generating anything but speaking actors. Say so rather than faking it.
 - Long render? Try a part first: `--from 10s --to 15s --preset draft`.
 - Many cuts are fine, also from one 4K file. Do large renders one after another: each
   can take a few GB of memory.

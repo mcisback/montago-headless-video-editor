@@ -66,6 +66,9 @@ RECIPES
 - Captions: montago caption from-speech after transcribing, or
   montago caption import subs.srt --language en
   If transcription is not available, ask me for subtitles; never invent speech.
+- Talking actor: montago avatar add oliver.png --name Oliver, then
+  montago avatar speak Oliver --audio voice.wav (or --text with a voice)
+  Ask me whether the person may be animated, and which provider to use if montago asks.
 - Vertical video: use a 1080x1920 project and add a transform effect with
   {"fit": "cover"} to the footage. Change x to keep the subject in frame.
 - Slow zoom: keyframes on scale, 1 at 0 and 1.15 at the end of the clip.
