@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mcisback/montago-headless-video-editor/internal/color"
 	"github.com/mcisback/montago-headless-video-editor/internal/effects"
 	"github.com/mcisback/montago-headless-video-editor/internal/engine"
 	"github.com/mcisback/montago-headless-video-editor/internal/errs"
@@ -301,7 +302,33 @@ func (a *app) renderCmd() *cobra.Command {
 	frame.Flags().BoolVar(&over, "overwrite", false, "replace an existing file")
 	frame.MarkFlagRequired("output")
 
-	c.AddCommand(planCmd, frame, command("presets", "List output presets", cobra.NoArgs, func(*cobra.Command, []string) error {
+	var kind string
+	scope := command("scope", "Measure a frame: levels, and a waveform, parade, vectorscope or histogram", cobra.NoArgs, func(c *cobra.Command, _ []string) error {
+		res, err := a.eng.Scope(c.Context(), a.project, seq, at, kind, out, over)
+		if err != nil {
+			return err
+		}
+		a.warn(res.Warnings)
+		return a.emit(res, func(w io.Writer) {
+			fmt.Fprintf(w, "%-6s %7s %7s %7s %9s %9s\n", "%", "min", "mean", "max", "crushed", "clipped")
+			for _, l := range []struct {
+				name string
+				c    color.Channel
+			}{{"luma", res.Levels.Luma}, {"red", res.Levels.Red}, {"green", res.Levels.Green}, {"blue", res.Levels.Blue}} {
+				fmt.Fprintf(w, "%-6s %7.2f %7.2f %7.2f %9.2f %9.2f\n", l.name, l.c.Min, l.c.Mean, l.c.Max, l.c.Crushed, l.c.Clipped)
+			}
+			if res.Path != "" {
+				fmt.Fprintln(w, res.Path)
+			}
+		})
+	})
+	scope.Flags().StringVar(&at, "at", "0", "timeline position")
+	scope.Flags().StringVar(&kind, "kind", "waveform", "waveform, parade, vectorscope or histogram")
+	scope.Flags().StringVarP(&out, "output", "o", "", "PNG file for the drawing; without it only levels are shown")
+	scope.Flags().StringVar(&seq, "sequence", "", "sequence id (default the first)")
+	scope.Flags().BoolVar(&over, "overwrite", false, "replace an existing file")
+
+	c.AddCommand(planCmd, frame, scope, command("presets", "List output presets", cobra.NoArgs, func(*cobra.Command, []string) error {
 		return a.emit(render.Presets(), func(w io.Writer) {
 			for _, p := range render.Presets() {
 				ok := ""

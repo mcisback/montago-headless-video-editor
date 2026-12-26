@@ -132,6 +132,11 @@ func TestInMemory(t *testing.T) {
 	if !ok || !strings.HasPrefix(string(img.Data), "\x89PNG") || fmt.Sprint(info["height"]) != "90" {
 		t.Errorf("frame: %v %v", info, r.IsError)
 	}
+	r, info = c.raw("render_scope", obj{"at": "1s", "kind": "parade"})
+	if img, ok := r.Content[len(r.Content)-1].(*mcp.ImageContent); !ok || !strings.HasPrefix(string(img.Data), "\x89PNG") || info["levels"] == nil {
+		t.Errorf("scope: %v %v", info, r.IsError)
+	}
+	c.fails("usage", "render_scope", obj{"at": "1s", "kind": "radar"})
 	c.fails("forbidden", "media_inspect", obj{"path": "../../etc/passwd"})
 	c.fails("forbidden", "render_start", obj{"output": filepath.Join(t.TempDir(), "escape.mp4")})
 	c.fails("usage", "clip_split", obj{"clip": "one"})

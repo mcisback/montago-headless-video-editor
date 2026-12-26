@@ -89,7 +89,7 @@ Remaining, in this order:
    - [x] 16-bit working format; 10-bit and 16-bit export
    - [x] LUTs, RGB curves, white balance, lift/gamma/gain wheels
    - [~] Color space conversion: PQ, HLG and BT.2020 sources to SDR; no HDR output, log or camera spaces
-   - [ ] Waveform, histogram and vectorscope
+   - [x] Waveform, parade, histogram and vectorscope, with levels as numbers
 2. Audio
    - [ ] Ducking and sidechain compression
    - [ ] Buses, channel mapping

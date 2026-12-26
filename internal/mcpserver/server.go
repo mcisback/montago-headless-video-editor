@@ -361,6 +361,24 @@ func (s *server) addTools() {
 		return s.jobs.Get(ctx, a.Project, a.Job, time.Duration(max(0, min(a.WaitSeconds, 50)))*time.Second)
 	})
 	tool(s, "render_cancel", "Cancel a render job.", false, func(ctx context.Context, a jobArgs) (any, error) { return s.jobs.Cancel(ctx, a.Project, a.Job) })
+	type scopeArgs struct {
+		sequenceArgs
+		At     string `json:"at" jsonschema:"timeline position"`
+		Kind   string `json:"kind,omitempty" jsonschema:"waveform (default), parade, vectorscope or histogram"`
+		Output string `json:"output,omitempty" jsonschema:"also save the drawing here as .png, in the workspace"`
+	}
+	tool(s, "render_scope", "Measure a frame for grading: levels and clipping in numbers, and a scope as an image.", false, func(ctx context.Context, a scopeArgs) (any, error) {
+		if a.Kind == "" {
+			a.Kind = "waveform"
+		}
+		r, err := s.eng.Scope(ctx, a.Project, a.Sequence, a.At, a.Kind, a.Output, false)
+		if err != nil {
+			return nil, err
+		}
+		res := reply(r)
+		res.Content = append(res.Content, &mcp.ImageContent{Data: r.PNG, MIMEType: "image/png"})
+		return res, nil
+	})
 	tool(s, "render_export_frame", "Render one frame and return it as an image.", false, s.exportFrame)
 }
 

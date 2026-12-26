@@ -16,7 +16,7 @@
 | `transition` | `add`, `remove`, `list` |
 | `audio` | `normalize`, `master-gain` |
 | `marker` | `add`, `remove` |
-| `render` | (render), `plan`, `frame`, `presets` |
+| `render` | (render), `plan`, `frame`, `scope`, `presets` |
 | `transaction` | `apply`, `ops` |
 | `mcp` | `serve` |
 | `doctor` | |

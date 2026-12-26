@@ -28,7 +28,8 @@ limits. **Planned**: absent; commands fail with `unsupported`.
 | | Sources above 8 bits | Yes | |
 | | HDR sources (PQ, HLG) and BT.2020 | Yes | Converted to SDR BT.709 with highlights rolled off; mastering metadata is not used |
 | | White balance, lift/gamma/gain wheels, curves, 1D and 3D `.cube` LUTs | Yes | Curves and LUTs cannot be animated |
-| | Scopes, log and camera color spaces, HDR output, shot matching | Planned | |
+| | Waveform, parade, vectorscope, histogram; levels and clipping as numbers | Yes | Per frame |
+| | Log and camera color spaces, HDR output, shot matching | Planned | |
 | Audio | Mixing, gain, pan, fades, EQ, filters, compressor, denoise | Yes | Stereo |
 | | Loudness normalization | Yes | Ceiling limits sample peaks, not true peaks |
 | | Standalone limiter, ducking, buses, channel mapping, surround | Planned | |

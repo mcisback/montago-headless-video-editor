@@ -102,6 +102,8 @@ the first with `"easing": "ease-in-out"`.
 
 **Grading.** Work in this order, one effect each: `white-balance`, `color-correction` or
 `color-wheels`, `curves`, then a `lut` with `{"file": "look.cube", "strength": 0.7}`.
+Check with `montago render scope --at 3s --json`: `clippedPercent` and `crushedPercent`
+show lost detail. Add `--kind parade --output scope.png` to look for a color cast.
 
 ## Output and errors
 

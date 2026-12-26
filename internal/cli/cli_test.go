@@ -88,6 +88,8 @@ func TestSpecificationWorkflow(t *testing.T) {
 	ok(t, dir, "clip", "add", "footage.mp4", "--track", "A1", "--at", "10s", "--duration", "5s")
 	ok(t, dir, "project", "validate")
 	ok(t, dir, "render", "plan")
+	ok(t, dir, "render", "scope", "--at", "1s", "--kind", "histogram", "--output", "scope.png")
+	fails(t, dir, 5, "conflict", "render", "scope", "--output", "scope.png")
 	var v struct {
 		Frames int64 `json:"durationFrames"`
 		Tracks []struct {

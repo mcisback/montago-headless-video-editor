@@ -29,6 +29,7 @@ arguments: `project` and `dryRun`. The others are:
 | `transaction_apply` | Several edits as one revision |
 | `render_plan`, `render_start`, `render_status`, `render_cancel` | Background renders |
 | `render_export_frame` | Returns a frame as an image |
+| `render_scope` | Levels of a frame, and a waveform, parade, vectorscope or histogram as an image |
 
 Failures set `isError` and return `{"error":{"code","message","hint"}}`.
 
