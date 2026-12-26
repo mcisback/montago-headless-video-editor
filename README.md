@@ -7,8 +7,8 @@ for AI agents and a Go SDK over one editing engine, with projects stored as
 plain, diffable JSON.
 
 **Status: early.** Roadmap phases 1-3 work: multitrack editing, compositing,
-effects, transitions, audio mixing, undo, transactions, MCP and the SDK.
-Keyframes, titles, captions, proxies, interchange formats and AI providers do
+effects, transitions, audio mixing, undo, transactions, MCP and the SDK. Phase 4
+has begun with keyframes, titles and captions. Proxies, LUTs, nested sequences, interchange formats and AI providers do
 **not** exist yet. [docs/FEATURES.md](docs/FEATURES.md) lists exactly what does.
 
 ## Install
@@ -48,7 +48,8 @@ montago render --output final.mp4
 
 `make example` generates media, then builds and renders
 [examples/quickstart](examples/quickstart). [examples/sdk](examples/sdk) does the
-same kind of edit from Go.
+same kind of edit from Go, and [examples/titles](examples/titles/edit.json) shows
+titles, captions and animation.
 
 ## AI agents
 

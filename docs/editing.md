@@ -33,6 +33,18 @@ impossible removes it with a warning.
 **Effects** apply in stack order to the source picture. `transform` and `fade`
 always come last. `x` and `y` move the picture's centre in project pixels.
 
+**Keyframes** set a parameter at a time counted from the clip's start. The value
+holds before the first and after the last keyframe; `easing` shapes the way to the
+next one. `keyframe_add` with `opacity`, `x`, `y`, `scale` or `rotation` adds the
+transform effect if it is missing. Trimming keeps animation on the same content,
+and changing speed stretches it.
+
+**Titles** are clips with text instead of an asset, drawn at their own size;
+`x` and `y` offset the text's centre from the picture's centre.
+
+**Captions** sit above all tracks at sequence times and do not move with clips, so
+add them after the cut is final. A track is burned in, embedded or off.
+
 **Loudness.** `audio_normalize` measures the whole mix at render time, applies
 one constant gain and limits sample peaks.
 

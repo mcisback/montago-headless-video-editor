@@ -47,7 +47,7 @@ recorded as their own revision.
 
 **D7. Processes, not shells.** FFmpeg is run directly with argument vectors.
 Inputs are opened as `file:` URLs with a `file`-only protocol whitelist, and
-playlist-like formats (HLS, DASH, concat) are rejected, so a media file cannot
+playlist-like formats (HLS, DASH, concat) are rejected as media, so a media file cannot
 make FFmpeg fetch URLs. MCP additionally confines every path, including asset
 paths in the project file, to a workspace root after resolving symlinks.
 
@@ -55,9 +55,19 @@ paths in the project file, to a workspace root after resolving symlinks.
 `drawtext` and `subtitles`). Required filters and encoders are checked before a
 render starts. `montago doctor` prints the result.
 
-**D9. Dependencies.** cobra (CLI), the official MCP Go SDK, google/jsonschema-go
+**D9. Animation is evaluated in Go.** Curves are computed per frame and sent to
+FFmpeg filters as timed commands, so every parameter shares one tested evaluator
+and FFmpeg's expression language never sees project data. Audio gain is the
+exception: it is flattened to linear pieces and evaluated every 32 samples.
+
+**D10. Text is rasterized in Go.** Common FFmpeg builds lack `drawtext` and
+`subtitles`. A title is a generated still, so effects, transitions and animation
+apply unchanged. A caption track is one generated image stream however many cues it
+has. Text that needs shaping is refused rather than drawn wrongly.
+
+**D11. Dependencies.** cobra (CLI), the official MCP Go SDK, google/jsonschema-go
 (argument schemas; already required by the MCP SDK) and santhosh-tekuri/jsonschema
-(project schema with good error locations). OpenTelemetry is deferred until
+(project schema with good error locations), golang.org/x/image (fonts). OpenTelemetry is deferred until
 there is something to observe beyond logs.
 
 ## Known limits

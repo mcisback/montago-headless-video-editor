@@ -25,6 +25,7 @@ arguments: `project` and `dryRun`. The others are:
 | `project_create`, `project_inspect`, `project_validate`, `project_undo`, `project_redo` | Projects |
 | `timeline_inspect`, `effect_list` | Discovery |
 | `media_inspect`, `media_analyze` | Files; analysis returns frames usable as in and out points |
+| `caption_list`, `caption_export` | Captions |
 | `transaction_apply` | Several edits as one revision |
 | `render_plan`, `render_start`, `render_status`, `render_cancel` | Background renders |
 | `render_export_frame` | Returns a frame as an image |
@@ -38,4 +39,4 @@ canceled, and a job whose process died is reported as `interrupted`.
 Resources (`montago://project`, `timeline`, `media`, `jobs`, `effects`,
 `transitions`, `presets`, `schema/project`, `docs/editing`) describe the default
 project, `montago.json` in the workspace. Prompts: `remove_silence`,
-`edit_podcast`, `vertical_video`, `social_video`, `assemble_storyboard`.
+`edit_podcast`, `vertical_video`, `social_video`, `add_subtitles`, `assemble_storyboard`.

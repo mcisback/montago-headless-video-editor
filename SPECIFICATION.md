@@ -11,7 +11,12 @@ Covers what is implemented. The formal project schema is
 - Positions are integer frames at `settings.frameRate`, including
   `sourceInFrames`. Ranges are half open.
 - Asset paths are relative to the project file and use `/`.
-- Clip, asset, sequence, effect, transition and marker ids are unique per kind in
+- A clip has either `assetId` or `text`. Titles and stills have no source range.
+- `effects[].keyframes` maps a parameter to values at frames counted from the
+  clip's start, and replaces that parameter in `params`. Keyframes may lie outside
+  the clip: trimming and splitting keep them attached to the content.
+- Captions belong to a sequence, not to clips, and do not follow ripple edits.
+- Clip, asset, sequence, effect, transition, marker, caption track and cue ids are unique per kind in
   a project; track ids are unique per sequence. Generated ids take the next
   number, so an id can return after its object was the last one and was removed.
 - `media` holds import-time probe results. Rendering always probes again.
@@ -71,4 +76,6 @@ Each is covered by an automated test.
 | Transitions keep timing and blend correctly | `engine.TestTransitionKeepsTimingAndBlends` |
 | Audio is sample accurate and linked audio stays in sync | `engine.TestAudioSampleAccuracy`, `TestLinkedAudioStaysInSync` |
 | Every effect, transition and available preset renders | `engine.TestWholeCatalogueRenders`, `TestPresets` |
+| Animated geometry, color, opacity and gain match their curves on every frame | `engine.TestAnimated*`, `TestConstantAnimationEqualsStatic` |
+| Titles and captions appear on their exact frames, burned in and embedded | `engine.TestTitlesAndCaptions` |
 | Random edits never break an invariant | `timeline.TestInvariantsUnderRandomEdits` |

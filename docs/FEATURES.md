@@ -10,35 +10,39 @@ limits. **Planned**: absent; commands fail with `unsupported`.
 | | Crash recovery | Partial | Edits are atomic and hand edits enter history; interrupted renders are reported, not resumed |
 | | Media relinking | Yes | One asset at a time |
 | | Schema migration | Partial | Version is enforced; no older version exists yet |
-| | Nested sequences, YAML, color space setting | Planned | |
+| | Nested sequences, YAML, color space setting, render presets in the project | Planned | |
 | Media | Video, audio, still images; metadata; variable frame rate | Yes | VFR input is conformed by timestamp |
 | | Changed or missing media detection | Yes | Damage inside a file shows up only when decoded |
-| | Image sequences, thumbnails, waveforms, proxies | Planned | |
+| | Image sequences, thumbnails, contact sheets, waveforms, proxies | Planned | |
 | Timeline | Add, remove, move, duplicate, trim, split, insert, overwrite, ripple, roll, slip, slide, gaps, markers | Yes | Ripple affects the clip's and its linked clips' tracks |
 | | Lock, hide, mute, solo, linking | Yes | |
 | | Constant speed 0.1-10x | Yes | Audio keeps pitch |
-| | Speed ramps, reverse, freeze frames, multicam, automatic A/V sync | Planned | |
+| | Speed ramps, reverse, freeze frames, multicam, automatic A/V sync, clip groups other than links | Planned | |
 | Video | Fit, scale, position, rotation, opacity, crop, flip, blur, sharpen, chroma key, fades | Yes | |
 | | Custom anchor point, blend modes, masks, denoise, lens correction, stabilization, tracking, presets | Planned | |
 | Transitions | Dissolve, dips, wipes, slides, zoom, iris, audio crossfades | Yes | |
 | | Custom transitions | Planned | |
-| Keyframes | All | Planned | |
+| Keyframes | Transform, color correction, blur radius and audio gain; linear, hold, eased and Bézier; copy between clips | Yes | Animated size and position move in whole pixels |
+| | Other parameters, animation presets | Planned | |
 | Color | Exposure, contrast, brightness, gamma, saturation | Yes | 8-bit BT.709 |
 | | HDR and 10-bit sources | Partial | Render with a warning; HDR is not tone-mapped |
 | | White balance, lift/gamma/gain, curves, LUTs, scopes, shot matching | Planned | |
 | Audio | Mixing, gain, pan, fades, EQ, filters, compressor, denoise | Yes | Stereo |
 | | Loudness normalization | Yes | Ceiling limits sample peaks, not true peaks |
-| | Ducking, buses, channel mapping, surround | Planned | |
+| | Standalone limiter, ducking, buses, channel mapping, surround | Planned | |
 | Text | Image overlays, watermarks | Yes | |
-| | Titles, captions, subtitles | Planned | |
+| | Titles: font files, wrapping, alignment, outline, shadow, box, animation | Yes | Built-in font covers Latin, Greek, Cyrillic |
+| | Scripts needing shaping or right-to-left layout (Arabic, Hebrew, Devanagari, Thai, ...) | Planned | Refused when burned in; embedded captions accept them |
+| | Captions: SRT and WebVTT import and export, editing, styling, several language tracks, burned-in or embedded | Yes | Source styling and placement are dropped |
+| | ASS, graphic templates | Planned | |
 | Analysis | Silence, loudness, scenes, black, freeze | Yes | |
-| | Transcription, objects, semantic search | Planned | |
+| | Media quality inspection, transcription, objects, semantic search | Planned | |
 | Render | H.264, H.265, AV1, VP9, ProRes, DNxHR, FFV1, WAV, FLAC, MP3, PNG frame | Yes | Subject to the FFmpeg build |
 | | Ranges, progress, cancellation, background jobs (MCP) | Yes | |
 | | Image sequences, alpha export, hardware encoding, caching, batch variants | Planned | |
-| Interfaces | CLI, MCP (stdio, Streamable HTTP), Go SDK | Yes | |
+| Interfaces | CLI, MCP (stdio, Streamable HTTP), Go SDK | Yes | SDK reaches titles, keyframes and captions through `Apply` |
 | | SDK effect and plugin registration, OpenTimelineIO, OpenTelemetry | Planned | |
 | AI | Everything in roadmap phase 6 | Planned | |
 
-Tested on macOS (arm64, FFmpeg 9.1) and Linux (Alpine arm64, FFmpeg 6.1). Windows compiles but
-has not been run; CI is configured to do so.
+Tested on macOS (arm64, FFmpeg 9.1) and Linux (Alpine arm64, FFmpeg 6.1), and by CI on
+Linux, macOS and Windows. See the roadmap for the state of Windows.
