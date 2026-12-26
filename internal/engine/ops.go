@@ -363,7 +363,14 @@ func init() {
 		if err != nil {
 			return AssetsResult{}, err
 		}
-		return AssetsResult{[]*project.Asset{as}}, e.probeAsset(as, abs)
+		old := as.Media
+		if err := e.probeAsset(as, abs); err != nil {
+			return AssetsResult{}, err
+		}
+		if as.Generated != nil && (old == nil || old.Fingerprint != as.Media.Fingerprint) {
+			as.Generated = nil // it described another file
+		}
+		return AssetsResult{[]*project.Asset{as}}, nil
 	})
 	define("media_remove", "Remove an unused asset from the catalogue. The file is not deleted.", func(e *edit, a AssetArgs) (IDResult, error) {
 		as, err := findAsset(e.P, a.Asset)

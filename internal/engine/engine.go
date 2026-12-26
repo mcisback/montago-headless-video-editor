@@ -11,6 +11,7 @@ import (
 	"github.com/mcisback/montago-headless-video-editor/internal/ffmpeg"
 	"github.com/mcisback/montago-headless-video-editor/internal/media"
 	"github.com/mcisback/montago-headless-video-editor/internal/project"
+	"github.com/mcisback/montago-headless-video-editor/internal/provider"
 	"github.com/mcisback/montago-headless-video-editor/internal/rational"
 	"github.com/mcisback/montago-headless-video-editor/internal/render"
 	"github.com/mcisback/montago-headless-video-editor/internal/timeline"
@@ -22,12 +23,16 @@ type Engine struct {
 	Base string
 	// Root, when set, confines every path to a directory.
 	Root string
+	// UserActors gives access to the user's actors besides those of the project.
+	UserActors bool
+	// Providers replaces the providers configured by the user.
+	Providers *provider.Registry
 }
 
 // New returns an engine without path restrictions, relative to base.
 func New(base string) (*Engine, error) {
 	abs, err := filepath.Abs(base)
-	return &Engine{Tools: ffmpeg.Find(), Base: abs}, err
+	return &Engine{Tools: ffmpeg.Find(), Base: abs, UserActors: true}, err
 }
 
 // NewConfined returns an engine that cannot touch files outside root.
