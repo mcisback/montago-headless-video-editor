@@ -1,0 +1,349 @@
+package render
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+
+	"example.com/montago/internal/errs"
+	"example.com/montago/internal/ffmpeg"
+	"example.com/montago/internal/media"
+	"example.com/montago/internal/project"
+	"example.com/montago/internal/rational"
+)
+
+// Output describes the file to write.
+type Output struct {
+	Path         string `json:"path"` // absolute
+	Preset       string `json:"preset,omitempty"`
+	Width        int    `json:"width,omitempty"`
+	Height       int    `json:"height,omitempty"`
+	CRF          *int   `json:"crf,omitempty"`
+	VideoBitrate string `json:"videoBitrate,omitempty"`
+	AudioBitrate string `json:"audioBitrate,omitempty"`
+	Overwrite    bool   `json:"overwrite,omitempty"`
+}
+
+func (o Output) size(p *Plan, pr Preset) (int, int) {
+	w, h := p.Settings.Width, p.Settings.Height
+	if pr.Width > 0 {
+		w, h = pr.Width, pr.Height
+	}
+	if o.Width > 0 {
+		w, h = o.Width, o.Height
+	}
+	return w, h
+}
+
+// Progress is reported while a render runs.
+type Progress struct {
+	Stage   string  `json:"stage"` // measure or encode
+	Frame   int64   `json:"frame"`
+	Frames  int64   `json:"frames"`
+	Percent float64 `json:"percent"`
+}
+
+// Result describes a finished file, as measured by probing it.
+type Result struct {
+	Path     string             `json:"path"`
+	Preset   string             `json:"preset"`
+	Bytes    int64              `json:"bytes"`
+	Frames   int64              `json:"frames"`
+	Media    *project.MediaInfo `json:"media"`
+	Warnings []string           `json:"warnings"`
+}
+
+var bitrateRE = regexp.MustCompile(`^[1-9][0-9]{0,8}[kM]?$`)
+
+// Check resolves the preset and validates the output settings.
+func (o Output) Check(t *ffmpeg.Tools, p *Plan) (Preset, error) {
+	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(o.Path), "."))
+	name := o.Preset
+	if name == "" {
+		name = defaultPreset(ext)
+	}
+	i := slices.IndexFunc(presets, func(p Preset) bool { return p.Name == name })
+	if i < 0 {
+		return Preset{}, errs.New(errs.NotFound, "no preset %q", name).WithHint("available: %s", presetNames())
+	}
+	pr := presets[i]
+	if !slices.Contains(pr.Extensions, ext) {
+		return pr, errs.New(errs.Usage, "preset %s cannot write .%s files", name, ext).WithHint("use .%s", strings.Join(pr.Extensions, " or ."))
+	}
+	if o.Width != 0 || o.Height != 0 {
+		if o.Width < 16 || o.Height < 16 || o.Width > 16384 || o.Height > 16384 || o.Width%2 != 0 || o.Height%2 != 0 {
+			return pr, errs.New(errs.Usage, "output size %dx%d must be even and within 16..16384", o.Width, o.Height)
+		}
+	}
+	if o.CRF != nil && (*o.CRF < 0 || *o.CRF > 63) {
+		return pr, errs.New(errs.Usage, "crf must be within 0..63")
+	}
+	for _, b := range []string{o.VideoBitrate, o.AudioBitrate} {
+		if b != "" && !bitrateRE.MatchString(b) {
+			return pr, errs.New(errs.Usage, "invalid bitrate %q", b).WithHint("use forms like 8M or 192k")
+		}
+	}
+	if name == "png" && p.Frames != 1 {
+		return pr, errs.New(errs.Usage, "preset png writes a single frame").WithHint("use render frame")
+	}
+	for _, e := range []string{pr.VideoEncoder, pr.AudioEncoder} {
+		if e != "" && !t.HasEncoder(e) {
+			if _, err := t.Version(); err != nil {
+				return pr, err
+			}
+			return pr, errs.New(errs.Unsupported, "this FFmpeg build has no %s encoder, needed by preset %s", e, name).WithHint("run montago doctor")
+		}
+	}
+	for _, a := range p.Assets {
+		if same(a.Path, o.Path) {
+			return pr, errs.New(errs.Conflict, "the output would overwrite source asset %s", a.ID)
+		}
+	}
+	if _, err := os.Stat(o.Path); err == nil && !o.Overwrite {
+		return pr, errs.New(errs.Conflict, "%s already exists", o.Path).WithHint("set overwrite to replace it")
+	}
+	return pr, nil
+}
+
+func same(a, b string) bool {
+	if a == b {
+		return true
+	}
+	x, err1 := os.Stat(a)
+	y, err2 := os.Stat(b)
+	return err1 == nil && err2 == nil && os.SameFile(x, y)
+}
+
+// Preflight probes every source, replacing stored metadata with current facts.
+func Preflight(ctx context.Context, t *ffmpeg.Tools, p *Plan) error {
+	failures := make([]error, len(p.Assets))
+	notes := make([]string, len(p.Assets))
+	sem := make(chan struct{}, runtime.NumCPU())
+	var wg sync.WaitGroup
+	for i := range p.Assets {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			a := &p.Assets[i]
+			info, typ, err := media.Probe(ctx, t, a.Path)
+			if err != nil {
+				failures[i] = err
+				return
+			}
+			if a.Media != nil && a.Media.Fingerprint != "" && a.Media.Fingerprint != info.Fingerprint {
+				notes[i] = fmt.Sprintf("asset %s changed on disk since it was imported", a.ID)
+			}
+			if typ != a.Type && !(a.Type == project.Audio && info.Audio != nil) {
+				failures[i] = errs.New(errs.Media, "asset %s is declared as %s but the file is %s", a.ID, a.Type, typ)
+			}
+			a.Media = info
+		}()
+	}
+	wg.Wait()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	var bad []string
+	var first error
+	for i, err := range failures {
+		if err != nil {
+			first = err
+			bad = append(bad, fmt.Sprintf("%s: %s", p.Assets[i].ID, err))
+		}
+	}
+	if len(bad) == 1 {
+		return first
+	} else if len(bad) > 1 {
+		e := errs.New(errs.Media, "%d assets cannot be used", len(bad)).WithHint("fix their paths with media relink")
+		e.Details = bad
+		return e
+	}
+	byID := map[string]*project.MediaInfo{}
+	for i, a := range p.Assets {
+		byID[a.ID] = a.Media
+		if notes[i] != "" {
+			p.Warnings = append(p.Warnings, notes[i])
+		}
+	}
+	picture := map[string]bool{}
+	for _, l := range p.Layers {
+		for _, c := range l.Clips {
+			picture[c.Asset] = true
+		}
+	}
+	for _, a := range p.Assets {
+		if v := a.Media.Video; picture[a.ID] {
+			if v == nil {
+				return errs.New(errs.Media, "asset %s has no picture", a.ID)
+			}
+			if v.Transfer == "smpte2084" || v.Transfer == "arib-std-b67" {
+				p.Warnings = append(p.Warnings, fmt.Sprintf("asset %s is HDR (%s); it is not tone-mapped and will look wrong in SDR", a.ID, v.Transfer))
+			} else if v.BitDepth > 8 {
+				p.Warnings = append(p.Warnings, fmt.Sprintf("asset %s is %d-bit; compositing is 8-bit", a.ID, v.BitDepth))
+			}
+		}
+	}
+	for _, it := range p.Audio {
+		if byID[it.Asset].Audio == nil {
+			return errs.New(errs.Media, "asset %s has no audio", it.Asset)
+		}
+	}
+	return nil
+}
+
+// Commands returns the FFmpeg argument vectors a render would run. With
+// loudness normalization, the gain in the encode pass is a placeholder of 0 dB.
+func Commands(t *ffmpeg.Tools, p *Plan, o Output) ([][]string, error) {
+	pr, err := o.Check(t, p)
+	if err != nil {
+		return nil, err
+	}
+	var out [][]string
+	var gain *float64
+	if p.Loudness != nil && len(p.Audio) > 0 && pr.AudioEncoder != "" {
+		m, _ := measureArgs(p)
+		out, gain = append(out, m), new(float64)
+	}
+	args, filters, err := encodeArgs(p, o, pr, gain)
+	if err != nil {
+		return nil, err
+	}
+	if err := t.RequireFilters(sorted(filters)...); err != nil {
+		return nil, err
+	}
+	return append(out, append(args, "file:"+o.Path)), nil
+}
+
+// spill moves a long filter graph to a file, because argument vectors are limited
+// (32 KiB in total on Windows).
+func spill(t *ffmpeg.Tools, args []string) ([]string, func(), error) {
+	i := slices.Index(args, "-filter_complex")
+	if i < 0 || len(args[i+1]) < 8000 {
+		return args, func() {}, nil
+	}
+	f, err := os.CreateTemp("", "montago-graph-*.txt")
+	if err != nil {
+		return nil, nil, err
+	}
+	_, err = f.WriteString(args[i+1])
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	args = slices.Clone(args)
+	args[i], args[i+1] = "-/filter_complex", f.Name()
+	if v := t.Major(); v > 0 && v < 7 {
+		args[i] = "-filter_complex_script"
+	}
+	return args, func() { os.Remove(f.Name()) }, err
+}
+
+func sorted(m map[string]bool) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Run executes a plan that has passed Preflight. The output appears at its final
+// path only when complete.
+func Run(ctx context.Context, t *ffmpeg.Tools, p *Plan, o Output, report func(Progress)) (*Result, error) {
+	pr, err := o.Check(t, p)
+	if err != nil {
+		return nil, err
+	}
+	if report == nil {
+		report = func(Progress) {}
+	}
+	warnings := slices.Clone(p.Warnings)
+	var gain *float64
+	if p.Loudness != nil && len(p.Audio) > 0 && pr.AudioEncoder != "" {
+		report(Progress{Stage: "measure", Frames: p.Frames})
+		args, filters := measureArgs(p)
+		if err := t.RequireFilters(sorted(filters)...); err != nil {
+			return nil, err
+		}
+		args, clean, err := spill(t, args)
+		if err != nil {
+			return nil, err
+		}
+		defer clean()
+		var log bytes.Buffer
+		if err := ffmpeg.Exec(ctx, t.FFmpeg, args, nil, &log); err != nil {
+			return nil, err
+		}
+		if m := media.ParseLoudness(log.String()); m.IntegratedLufs != nil {
+			g := p.Loudness.TargetLufs - *m.IntegratedLufs
+			gain = &g
+		} else {
+			warnings = append(warnings, "the mix is silent; loudness was not normalized")
+		}
+	}
+	args, filters, err := encodeArgs(p, o, pr, gain)
+	if err != nil {
+		return nil, err
+	}
+	if err := t.RequireFilters(sorted(filters)...); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(o.Path), 0o755); err != nil {
+		return nil, err
+	}
+	// The name is unique and created by us, so a planted link is never followed.
+	ext := filepath.Ext(o.Path)
+	f, err := os.CreateTemp(filepath.Dir(o.Path), "."+strings.TrimSuffix(filepath.Base(o.Path), ext)+".partial.*"+ext)
+	if err != nil {
+		return nil, err
+	}
+	partial := f.Name()
+	f.Close()
+	defer os.Remove(partial)
+	args, clean, err := spill(t, append([]string{"-y"}, append(args, "file:"+partial)...))
+	if err != nil {
+		return nil, err
+	}
+	defer clean()
+	total := float64(rational.Round(micros(rational.Seconds(p.Frames, p.Settings.FrameRate))))
+	err = t.RunProgress(ctx, args, func(frame, us int64) {
+		pct := 100 * float64(us) / total
+		if pr.VideoEncoder != "" {
+			pct = 100 * float64(frame) / float64(p.Frames)
+		} else {
+			frame = int64(float64(p.Frames) * float64(us) / total)
+		}
+		report(Progress{"encode", max(0, min(frame, p.Frames)), p.Frames, max(0, min(100, pct))})
+	})
+	if err != nil {
+		return nil, err
+	}
+	info, _, err := media.Probe(ctx, t, partial)
+	if err != nil {
+		return nil, errs.New(errs.Render, "the rendered file failed verification: %s", err)
+	}
+	if !o.Overwrite {
+		if _, err := os.Stat(o.Path); err == nil {
+			return nil, errs.New(errs.Conflict, "%s was created by something else during the render", o.Path)
+		}
+	}
+	if err := os.Chmod(partial, 0o644); err != nil {
+		return nil, err
+	}
+	if err := os.Rename(partial, o.Path); err != nil {
+		return nil, err
+	}
+	st, err := os.Stat(o.Path)
+	if err != nil {
+		return nil, err
+	}
+	return &Result{Path: o.Path, Preset: pr.Name, Bytes: st.Size(), Frames: p.Frames, Media: info, Warnings: warnings}, nil
+}

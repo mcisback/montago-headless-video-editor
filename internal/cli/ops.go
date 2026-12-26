@@ -1,0 +1,235 @@
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"reflect"
+	"regexp"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"example.com/montago/internal/engine"
+	"example.com/montago/internal/errs"
+	"example.com/montago/internal/project"
+)
+
+var camel = regexp.MustCompile(`([a-z])([A-Z])`)
+
+func kebab(s string) string { return strings.ToLower(camel.ReplaceAllString(s, "$1-$2")) }
+
+// op generates a command from an engine operation. use is "verb arg [arg]
+// [arg...]", where args name JSON fields taken by position; the remaining
+// fields become flags.
+func (a *app) op(use, name string) *cobra.Command {
+	op := engine.LookupOp(name)
+	if op == nil {
+		panic("cli: no operation " + name)
+	}
+	words := strings.Fields(use)
+	line := words[0]
+	var pos []string
+	required, variadic := 0, false
+	for _, w := range words[1:] {
+		field := strings.Trim(w, "[].")
+		if strings.HasSuffix(field, "...") || strings.HasSuffix(w, "...") {
+			variadic = true
+		}
+		if strings.HasPrefix(w, "[") {
+			line += " [" + strings.Trim(w, "[]") + "]"
+		} else {
+			required++
+			line += " <" + field + ">"
+			if variadic {
+				line += "..."
+			}
+		}
+		pos = append(pos, field)
+	}
+	maxArgs := len(pos)
+	count := cobra.RangeArgs(required, maxArgs)
+	if variadic {
+		count = cobra.MinimumNArgs(required)
+	}
+	kinds := map[string]reflect.Type{}
+	c := command(line, op.Description, count, func(cmd *cobra.Command, args []string) error {
+		values := map[string]any{}
+		for i, f := range pos {
+			if variadic && i == len(pos)-1 {
+				values[f] = args[i:]
+			} else if i < len(args) {
+				values[f] = args[i]
+			}
+		}
+		for field, typ := range kinds {
+			flag := kebab(field)
+			if !cmd.Flags().Changed(flag) {
+				continue
+			}
+			switch typ.Kind() {
+			case reflect.Bool:
+				values[field], _ = cmd.Flags().GetBool(flag)
+			case reflect.Float64:
+				values[field], _ = cmd.Flags().GetFloat64(flag)
+			case reflect.Map:
+				s, _ := cmd.Flags().GetString(flag)
+				var m map[string]any
+				if err := json.Unmarshal([]byte(s), &m); err != nil {
+					return errs.New(errs.Usage, "--%s must be a JSON object: %s", flag, err)
+				}
+				values[field] = m
+			default:
+				values[field], _ = cmd.Flags().GetString(flag)
+			}
+		}
+		call, err := engine.NewCall(name, values)
+		if err != nil {
+			return err
+		}
+		return a.apply(cmd, []engine.Call{call})
+	})
+	for i := range op.Args.NumField() {
+		f := op.Args.Field(i)
+		field, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		isPos := false
+		for _, p := range pos {
+			isPos = isPos || p == field
+		}
+		if isPos {
+			continue
+		}
+		typ := f.Type
+		if typ.Kind() == reflect.Pointer {
+			typ = typ.Elem()
+		}
+		kinds[field] = typ
+		flag, help := kebab(field), f.Tag.Get("jsonschema")
+		switch typ.Kind() {
+		case reflect.Bool:
+			c.Flags().Bool(flag, false, help)
+		case reflect.Float64:
+			c.Flags().Float64(flag, 0, help)
+		case reflect.String:
+			c.Flags().String(flag, "", help)
+		case reflect.Map:
+			c.Flags().String(flag, "", help+" (JSON object)")
+		default:
+			panic("cli: unsupported field " + name + "." + field)
+		}
+		if !strings.Contains(f.Tag.Get("json"), "omitempty") {
+			c.MarkFlagRequired(flag)
+		}
+	}
+	a.dryRun(c)
+	return c
+}
+
+func (a *app) dryRun(c *cobra.Command) {
+	c.Flags().BoolVar(&a.dry, "dry-run", false, "check and show the result without saving")
+}
+
+func (a *app) apply(cmd *cobra.Command, calls []engine.Call) error {
+	r, err := a.eng.Apply(cmd.Context(), a.project, calls, a.dry)
+	if err != nil {
+		return err
+	}
+	a.warn(r.Warnings)
+	return a.emit(r, func(w io.Writer) {
+		for _, v := range r.Results {
+			describe(w, v)
+		}
+		if r.DryRun {
+			fmt.Fprintln(w, "dry run, nothing saved")
+		}
+	})
+}
+
+func describeClip(w io.Writer, c engine.ClipView) {
+	extra := ""
+	if c.Speed != nil {
+		extra += " speed " + c.Speed.String()
+	}
+	if c.Link != "" {
+		extra += " " + c.Link
+	}
+	if c.Disabled {
+		extra += " disabled"
+	}
+	fmt.Fprintf(w, "%-12s %-4s %s  frames %d-%d  %s [%d-%d]%s\n", c.ID, c.Track, c.Timecode, c.Start, c.End, c.Asset, c.SourceIn, c.SourceOut, extra)
+}
+
+func describeAsset(w io.Writer, x *project.Asset) {
+	fmt.Fprintf(w, "%-12s %-6s %s  %s\n", x.ID, x.Type, x.Path, describeMedia(x.Media))
+}
+
+func describeMedia(m *project.MediaInfo) string {
+	if m == nil {
+		return ""
+	}
+	var p []string
+	if m.Duration != nil {
+		p = append(p, fmt.Sprintf("%.3fs", m.Duration.Float()))
+	}
+	if v := m.Video; v != nil {
+		s := fmt.Sprintf("%s %dx%d", v.Codec, v.Width, v.Height)
+		if v.FrameRate != nil {
+			s += fmt.Sprintf(" %.3g fps", v.FrameRate.Float())
+		}
+		if v.VariableRate {
+			s += " (variable)"
+		}
+		p = append(p, s)
+	}
+	if s := m.Audio; s != nil {
+		p = append(p, fmt.Sprintf("%s %d Hz %dch", s.Codec, s.SampleRate, s.Channels))
+	}
+	return strings.Join(p, ", ")
+}
+
+func describe(w io.Writer, v any) {
+	switch r := v.(type) {
+	case engine.ClipsResult:
+		for _, c := range r.Clips {
+			describeClip(w, c)
+		}
+	case engine.ClipSplitResult:
+		for _, c := range append(r.Left, r.Right...) {
+			describeClip(w, c)
+		}
+	case engine.AssetsResult:
+		for _, x := range r.Assets {
+			describeAsset(w, x)
+		}
+	case engine.IDResult:
+		fmt.Fprintln(w, r.ID)
+	case engine.EffectResult:
+		b, _ := json.Marshal(r.Effect.Params)
+		fmt.Fprintf(w, "%-12s %s on %s %s\n", r.Effect.ID, r.Effect.Type, r.Clip, b)
+	case *project.Transition:
+		fmt.Fprintf(w, "%-12s %s %s -> %s, %d frames\n", r.ID, r.Type, r.FromClipID, r.ToClipID, r.DurationFrames)
+	default:
+		b, _ := json.Marshal(v)
+		fmt.Fprintf(w, "%s\n", b)
+	}
+}
+
+func (a *app) trackCmd() *cobra.Command {
+	return a.group("track", "Add and change tracks", a.op("add", "track_add"), a.op("update track", "track_update"),
+		a.op("remove track", "track_remove"), a.op("close-gaps track", "track_close_gaps"))
+}
+
+func (a *app) clipCmd() *cobra.Command {
+	return a.group("clip", "Edit clips", a.op("add asset", "clip_add"), a.op("trim clip", "clip_trim"), a.op("split clip", "clip_split"),
+		a.op("move clip", "clip_move"), a.op("remove clip", "clip_remove"), a.op("duplicate clip", "clip_duplicate"),
+		a.op("slip clip", "clip_slip"), a.op("roll clip", "clip_roll"), a.op("slide clip", "clip_slide"), a.op("speed clip speed", "clip_speed"),
+		a.op("update clip", "clip_update"), a.op("link clips...", "clip_link"), a.op("unlink clip", "clip_unlink"))
+}
+
+func (a *app) audioCmd() *cobra.Command {
+	return a.group("audio", "Master audio settings", a.op("normalize", "audio_normalize"), a.op("master-gain gainDb", "audio_master_gain"))
+}
+
+func (a *app) markerCmd() *cobra.Command {
+	return a.group("marker", "Timeline markers", a.op("add", "marker_add"), a.op("remove marker", "marker_remove"))
+}

@@ -1,0 +1,459 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Montago project",
+  "description": "All times are integer frames at settings.frameRate unless stated otherwise.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "name",
+    "settings",
+    "assets",
+    "sequences"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "height",
+        "frameRate",
+        "sampleRate"
+      ],
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 16384,
+          "multipleOf": 2
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 16384,
+          "multipleOf": 2
+        },
+        "frameRate": {
+          "$ref": "#/$defs/rational"
+        },
+        "sampleRate": {
+          "type": "integer",
+          "minimum": 8000,
+          "maximum": 192000
+        }
+      }
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/asset"
+      }
+    },
+    "sequences": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/sequence"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+    },
+    "rational": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "num",
+        "den"
+      ],
+      "properties": {
+        "num": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000000000
+        },
+        "den": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000000000
+        }
+      }
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "path",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Relative to the project file, with forward slashes; absolute only when media is outside the project directory's volume"
+        },
+        "type": {
+          "enum": [
+            "video",
+            "audio",
+            "image"
+          ]
+        },
+        "media": {
+          "$ref": "#/$defs/media"
+        }
+      }
+    },
+    "media": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format"
+      ],
+      "properties": {
+        "format": {
+          "type": "string"
+        },
+        "duration": {
+          "$ref": "#/$defs/rational",
+          "description": "Seconds"
+        },
+        "fingerprint": {
+          "type": "string"
+        },
+        "video": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "index",
+            "codec",
+            "width",
+            "height"
+          ],
+          "properties": {
+            "index": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "codec": {
+              "type": "string"
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "frameRate": {
+              "$ref": "#/$defs/rational"
+            },
+            "variableFrameRate": {
+              "type": "boolean"
+            },
+            "pixelFormat": {
+              "type": "string"
+            },
+            "bitDepth": {
+              "type": "integer"
+            },
+            "colorSpace": {
+              "type": "string"
+            },
+            "colorTransfer": {
+              "type": "string"
+            },
+            "colorPrimaries": {
+              "type": "string"
+            }
+          }
+        },
+        "audio": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "index",
+            "codec",
+            "sampleRate",
+            "channels"
+          ],
+          "properties": {
+            "index": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "codec": {
+              "type": "string"
+            },
+            "sampleRate": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "channels": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "description": "Probe results recorded at import; optional"
+    },
+    "sequence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "tracks"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/track"
+          }
+        },
+        "markers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "frame"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "frame": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "master": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "gainDb": {
+              "type": "number",
+              "minimum": -96,
+              "maximum": 36
+            },
+            "loudness": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "targetLufs",
+                "peakDb"
+              ],
+              "properties": {
+                "targetLufs": {
+                  "type": "number",
+                  "minimum": -60,
+                  "maximum": -5
+                },
+                "peakDb": {
+                  "type": "number",
+                  "minimum": -20,
+                  "maximum": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "track": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "clips"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "enum": [
+            "video",
+            "audio"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "muted": {
+          "type": "boolean"
+        },
+        "solo": {
+          "type": "boolean"
+        },
+        "gainDb": {
+          "type": "number",
+          "minimum": -96,
+          "maximum": 36
+        },
+        "clips": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/clip"
+          },
+          "description": "Ordered by start; must not overlap"
+        },
+        "transitions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/transition"
+          }
+        }
+      },
+      "description": "Later video tracks are drawn on top"
+    },
+    "clip": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "assetId",
+        "timelineStartFrames",
+        "sourceInFrames",
+        "durationFrames"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "assetId": {
+          "$ref": "#/$defs/id"
+        },
+        "linkId": {
+          "$ref": "#/$defs/id",
+          "description": "Clips sharing a linkId are edited together"
+        },
+        "timelineStartFrames": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "sourceInFrames": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "durationFrames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000
+        },
+        "speed": {
+          "$ref": "#/$defs/rational"
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "effects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/effect"
+          }
+        }
+      }
+    },
+    "effect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object",
+          "description": "Checked against the effect catalogue: montago effect list"
+        }
+      }
+    },
+    "transition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "fromClipId",
+        "toClipId",
+        "durationFrames"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "type": "string"
+        },
+        "fromClipId": {
+          "$ref": "#/$defs/id"
+        },
+        "toClipId": {
+          "$ref": "#/$defs/id"
+        },
+        "durationFrames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000
+        },
+        "alignment": {
+          "enum": [
+            "center",
+            "start",
+            "end"
+          ],
+          "description": "Position relative to the cut; default center"
+        }
+      }
+    }
+  }
+}

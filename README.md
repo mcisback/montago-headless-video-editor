@@ -1,0 +1,69 @@
+# Montago
+
+**All the power of a professional video editor. None of the UI.**
+
+Montago is a headless, non-linear video editor: a command line, an MCP server
+for AI agents and a Go SDK over one editing engine, with projects stored as
+plain, diffable JSON.
+
+**Status: early.** Roadmap phases 1-3 work: multitrack editing, compositing,
+effects, transitions, audio mixing, undo, transactions, MCP and the SDK.
+Keyframes, titles, captions, proxies, interchange formats and AI providers do
+**not** exist yet. [docs/FEATURES.md](docs/FEATURES.md) lists exactly what does.
+
+## Install
+
+Needs Go 1.25+ to build and FFmpeg 6+ (`ffmpeg`, `ffprobe`) to run.
+
+```bash
+brew install ffmpeg        # or: apt install ffmpeg, choco install ffmpeg
+make build                 # bin/montago
+make install               # or into $(go env GOPATH)/bin
+montago doctor             # shows which presets your FFmpeg supports
+```
+
+Or with Docker: `docker build -t montago . && docker run --rm -v "$PWD:/work" montago doctor`
+
+## Quick start
+
+```bash
+montago project init demo --resolution 1920x1080 --fps 30
+montago media import a.mp4 b.mp4 music.wav
+montago track add --type video
+montago track add --type audio
+montago track add --type audio
+
+montago clip add a.mp4 --track V1 --audio-track A1 --in 2s --out 10s
+montago clip add b.mp4 --track V1 --audio-track A1 --in 1s --out 6s
+montago clip add music.wav --track A2 --at 0s --duration 13s
+montago timeline inspect                       # shows the clip ids
+
+montago transition add clip_001 clip_003 --type dissolve --duration 500ms
+montago effect add clip_003 color-correction --params '{"exposure":0.3}'
+montago audio normalize --target-lufs -14
+
+montago render --output final.mp4
+```
+
+`make example` generates media, then builds and renders
+[examples/quickstart](examples/quickstart). [examples/sdk](examples/sdk) does the
+same kind of edit from Go.
+
+## AI agents
+
+```json
+{ "mcpServers": { "montago": { "command": "montago", "args": ["mcp", "serve", "--workspace", "/path/to/videos"] } } }
+```
+
+The server can only read and write inside the workspace. See [docs/mcp.md](docs/mcp.md).
+
+## Documentation
+
+- [Command line](docs/cli.md), [MCP server](docs/mcp.md), [editing model](docs/editing.md)
+- [Feature matrix](docs/FEATURES.md), [roadmap](ROADMAP.md)
+- [Specification](SPECIFICATION.md), [architecture](ARCHITECTURE.md), [project schema](schemas/project.v1.schema.json)
+
+## Development
+
+`make test`, `make race`, `make lint`, `make fuzz`. The render tests decode real
+output and compare frames, pixels and samples with what the edit should produce.

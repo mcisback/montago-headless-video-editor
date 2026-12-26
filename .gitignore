@@ -1,0 +1,5 @@
+/bin/
+.montago/
+examples/quickstart/media/
+*.partial.*
+.DS_Store

@@ -1,0 +1,18 @@
+[
+  {"op": "media_import", "args": {"paths": ["media/one.mp4", "media/two.mp4", "media/music.wav", "media/badge.png"]}},
+  {"op": "track_add", "args": {"type": "video"}},
+  {"op": "track_add", "args": {"type": "video", "name": "graphics"}},
+  {"op": "track_add", "args": {"type": "audio", "name": "sound"}},
+  {"op": "track_add", "args": {"type": "audio", "name": "music"}},
+  {"op": "clip_add", "args": {"asset": "one.mp4", "track": "V1", "audioTrack": "A1", "in": "1s", "out": "5s", "id": "opening"}},
+  {"op": "clip_add", "args": {"asset": "two.mp4", "track": "V1", "audioTrack": "A1", "in": "2s", "out": "6s", "id": "fractal"}},
+  {"op": "transition_add", "args": {"from": "opening", "to": "fractal", "type": "dissolve", "duration": "1s"}},
+  {"op": "effect_add", "args": {"clip": "fractal", "type": "color-correction", "params": {"exposure": 0.3, "saturation": 1.2}}},
+  {"op": "clip_add", "args": {"asset": "badge.png", "track": "V2", "at": "1s", "duration": "5s", "id": "badge"}},
+  {"op": "effect_add", "args": {"clip": "badge", "type": "transform", "params": {"fit": "none", "x": 500, "y": 280, "opacity": 0.8}}},
+  {"op": "effect_add", "args": {"clip": "badge", "type": "fade", "params": {"inFrames": 15, "outFrames": 15}}},
+  {"op": "clip_add", "args": {"asset": "music.wav", "track": "A2", "at": "0s", "duration": "8s", "id": "music"}},
+  {"op": "effect_add", "args": {"clip": "music", "type": "gain", "params": {"db": -9}}},
+  {"op": "effect_add", "args": {"clip": "music", "type": "audio-fade", "params": {"inFrames": 15, "outFrames": 45}}},
+  {"op": "audio_normalize", "args": {"targetLufs": -14}}
+]

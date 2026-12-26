@@ -1,0 +1,466 @@
+// Package mcpserver exposes the engine over the Model Context Protocol.
+package mcpserver
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"maps"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"example.com/montago/docs"
+	"example.com/montago/internal/effects"
+	"example.com/montago/internal/engine"
+	"example.com/montago/internal/errs"
+	"example.com/montago/internal/media"
+	"example.com/montago/internal/project"
+	"example.com/montago/internal/rational"
+	"example.com/montago/internal/render"
+	"example.com/montago/schemas"
+)
+
+type Options struct {
+	Transport string
+	Listen    string
+	Workspace string
+	Token     string
+	Parallel  int
+	Log       io.Writer
+}
+
+// Serve runs until ctx ends or the stdio client disconnects. Running renders
+// are canceled on exit.
+func Serve(ctx context.Context, o Options) error {
+	eng, err := engine.NewConfined(o.Workspace)
+	if err != nil {
+		return err
+	}
+	jobs := engine.NewJobs(eng, o.Parallel)
+	defer jobs.Close()
+	log := slog.New(slog.NewTextHandler(o.Log, nil))
+	s := New(eng, jobs, log)
+	switch o.Transport {
+	case "stdio":
+		err := s.Run(ctx, &mcp.StdioTransport{})
+		if ctx.Err() != nil || errors.Is(err, io.EOF) {
+			return nil
+		}
+		return err
+	case "http":
+		return serveHTTP(ctx, s, o, log)
+	}
+	return errs.New(errs.Usage, "unknown transport %q", o.Transport).WithHint("use stdio or http")
+}
+
+func serveHTTP(ctx context.Context, s *mcp.Server, o Options, log *slog.Logger) error {
+	host, _, err := net.SplitHostPort(o.Listen)
+	if err != nil {
+		return errs.New(errs.Usage, "invalid listen address %q", o.Listen)
+	}
+	ip := net.ParseIP(host)
+	if loopback := host == "localhost" || ip != nil && ip.IsLoopback(); !loopback && o.Token == "" {
+		return errs.New(errs.Forbidden, "refusing to listen on %s without authentication", o.Listen).
+			WithHint("set MONTAGO_MCP_TOKEN, or listen on 127.0.0.1")
+	}
+	l, err := net.Listen("tcp", o.Listen)
+	if err != nil {
+		return errs.New(errs.Conflict, "cannot listen on %s: %s", o.Listen, err)
+	}
+	srv := &http.Server{Handler: Handler(s, o.Token), ReadHeaderTimeout: 10 * time.Second}
+	log.Info("serving MCP", "url", "http://"+l.Addr().String()+"/mcp", "workspace", o.Workspace)
+	stop := context.AfterFunc(ctx, func() {
+		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if srv.Shutdown(c) != nil {
+			srv.Close()
+		}
+	})
+	defer stop()
+	if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+// Handler serves Streamable HTTP at /mcp. Cross-origin browser requests are
+// refused; a non-empty token is required as a bearer token.
+func Handler(s *mcp.Server, token string) http.Handler {
+	h := http.Handler(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, nil))
+	h = http.NewCrossOriginProtection().Handler(h)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
+		if token != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+	return mux
+}
+
+const instructions = `Montago edits video projects. Typical flow: project_create, media_import, track_add, clip_add, effect_add, transition_add, timeline_inspect, render_start, render_status.
+Paths are relative to the workspace. Times need a unit: 90f, 1.5s, 500ms, 1m30s or HH:MM:SS:FF. Positions are timeline time; in and out points are source time.
+Use transaction_apply for several edits at once, and render_export_frame to look at the result. Read montago://docs/editing for the editing model.`
+
+type server struct {
+	eng  *engine.Engine
+	jobs *engine.Jobs
+	log  *slog.Logger
+	*mcp.Server
+}
+
+// New builds a server with all tools, resources and prompts.
+func New(eng *engine.Engine, jobs *engine.Jobs, log *slog.Logger) *mcp.Server {
+	s := &server{eng, jobs, log, mcp.NewServer(&mcp.Implementation{Name: "montago", Version: engine.Version},
+		&mcp.ServerOptions{Instructions: instructions, Logger: log})}
+	for _, op := range engine.Ops() {
+		s.addOp(op)
+	}
+	s.addTools()
+	s.addResources()
+	s.addPrompts()
+	return s.Server
+}
+
+// reply encodes a value as structured content plus its text form.
+func reply(v any) *mcp.CallToolResult {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return failure(err)
+	}
+	return &mcp.CallToolResult{StructuredContent: json.RawMessage(b), Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}}
+}
+
+func failure(err error) *mcp.CallToolResult {
+	r := reply(map[string]any{"error": errs.From(err)})
+	r.IsError = true
+	return r
+}
+
+func ptr[T any](v T) *T { return &v }
+
+var projectProp = &jsonschema.Schema{Type: "string", Description: "project file or directory in the workspace; default montago.json"}
+
+// addOp registers an editing operation with its generated schema, plus the
+// project and dryRun arguments.
+func (s *server) addOp(op *engine.Op) {
+	schema := *op.Schema
+	schema.Properties = maps.Clone(schema.Properties)
+	schema.Properties["project"] = projectProp
+	schema.Properties["dryRun"] = &jsonschema.Schema{Type: "boolean", Description: "check and return the result without saving"}
+	s.Server.AddTool(&mcp.Tool{Name: op.Name, Description: op.Description, InputSchema: &schema,
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(false)}},
+		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			args := map[string]json.RawMessage{}
+			if len(req.Params.Arguments) > 0 {
+				if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
+					return failure(errs.New(errs.Usage, "arguments must be a JSON object")), nil
+				}
+			}
+			var path string
+			var dry bool
+			for name, dst := range map[string]any{"project": &path, "dryRun": &dry} {
+				if raw, ok := args[name]; ok {
+					if err := json.Unmarshal(raw, dst); err != nil {
+						return failure(errs.New(errs.Usage, "argument %s has the wrong type", name)), nil
+					}
+					delete(args, name)
+				}
+			}
+			call, err := engine.NewCall(op.Name, args)
+			if err != nil {
+				return failure(err), nil
+			}
+			r, err := s.eng.Apply(ctx, path, []engine.Call{call}, dry)
+			if err != nil {
+				return failure(err), nil
+			}
+			out := map[string]any{"revision": r.Revision, "result": r.Results[0]}
+			if dry {
+				out["dryRun"] = true
+			}
+			if len(r.Warnings) > 0 {
+				out["warnings"] = r.Warnings
+			}
+			return reply(out), nil
+		})
+}
+
+// tool registers a non-editing tool.
+func tool[A any](s *server, name, desc string, readOnly bool, f func(context.Context, A) (any, error)) {
+	mcp.AddTool(s.Server, &mcp.Tool{Name: name, Description: desc,
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly, DestructiveHint: ptr(false), OpenWorldHint: ptr(false)}},
+		func(ctx context.Context, _ *mcp.CallToolRequest, a A) (*mcp.CallToolResult, any, error) {
+			v, err := f(ctx, a)
+			if err != nil {
+				return failure(err), nil, nil
+			}
+			if r, ok := v.(*mcp.CallToolResult); ok {
+				return r, nil, nil
+			}
+			return reply(v), nil, nil
+		})
+}
+
+type projectArg struct {
+	Project string `json:"project,omitempty" jsonschema:"project file or directory in the workspace; default montago.json"`
+}
+
+type createArgs struct {
+	projectArg
+	Name       string `json:"name" jsonschema:"project name"`
+	Width      int    `json:"width,omitempty" jsonschema:"frame width; default 1920"`
+	Height     int    `json:"height,omitempty" jsonschema:"frame height; default 1080"`
+	FrameRate  string `json:"frameRate,omitempty" jsonschema:"such as 25, 29.97 or 30000/1001; default 30"`
+	SampleRate int    `json:"sampleRate,omitempty" jsonschema:"default 48000"`
+}
+
+type sequenceArgs struct {
+	projectArg
+	Sequence string `json:"sequence,omitempty" jsonschema:"sequence id; default the first"`
+}
+
+type analyzeArgs struct {
+	projectArg
+	Asset      string   `json:"asset" jsonschema:"asset id, asset name or file path"`
+	Kinds      []string `json:"kinds,omitempty" jsonschema:"any of silence, loudness, scenes, black, freeze; default all that apply"`
+	SilenceDb  float64  `json:"silenceDb,omitempty" jsonschema:"silence threshold in dBFS; default -40"`
+	MinSeconds float64  `json:"minSeconds,omitempty" jsonschema:"shortest range to report; default 0.5"`
+	SceneScore float64  `json:"sceneScore,omitempty" jsonschema:"scene change threshold 0..1; default 0.3, lower finds more"`
+}
+
+type renderArgs struct {
+	sequenceArgs
+	Output       string `json:"output" jsonschema:"file to write, in the workspace"`
+	Preset       string `json:"preset,omitempty" jsonschema:"see montago://presets; default by file extension"`
+	From         string `json:"from,omitempty" jsonschema:"start of the range"`
+	To           string `json:"to,omitempty" jsonschema:"end of the range, exclusive"`
+	Width        int    `json:"width,omitempty" jsonschema:"output width, with height"`
+	Height       int    `json:"height,omitempty" jsonschema:"output height, with width"`
+	CRF          *int   `json:"crf,omitempty" jsonschema:"constant quality, lower is better"`
+	VideoBitrate string `json:"videoBitrate,omitempty" jsonschema:"such as 8M"`
+	AudioBitrate string `json:"audioBitrate,omitempty" jsonschema:"such as 192k"`
+	Overwrite    bool   `json:"overwrite,omitempty" jsonschema:"replace an existing file"`
+}
+
+func (a renderArgs) request() engine.RenderRequest {
+	return engine.RenderRequest{Project: a.Project, Sequence: a.Sequence, From: a.From, To: a.To, Output: render.Output{Path: a.Output, Preset: a.Preset,
+		Width: a.Width, Height: a.Height, CRF: a.CRF, VideoBitrate: a.VideoBitrate, AudioBitrate: a.AudioBitrate, Overwrite: a.Overwrite}}
+}
+
+type jobArgs struct {
+	projectArg
+	Job         string `json:"job" jsonschema:"job id"`
+	WaitSeconds int    `json:"waitSeconds,omitempty" jsonschema:"wait up to this long, at most 50, for the job to finish"`
+}
+
+type frameArgs struct {
+	sequenceArgs
+	At     string `json:"at" jsonschema:"timeline position"`
+	Width  int    `json:"width,omitempty" jsonschema:"image width; default 960 or the project width if smaller"`
+	Output string `json:"output,omitempty" jsonschema:"also save the PNG here, in the workspace"`
+}
+
+// operation mirrors engine.Call; json.RawMessage has no useful inferred schema.
+type operation struct {
+	Op   string         `json:"op" jsonschema:"operation, such as clip_add"`
+	Args map[string]any `json:"args" jsonschema:"arguments of that tool"`
+}
+
+type transactionArgs struct {
+	projectArg
+	Operations []operation `json:"operations" jsonschema:"operations in order; op is an editing tool name and args its arguments without project and dryRun"`
+	DryRun     bool        `json:"dryRun,omitempty" jsonschema:"check and return the results without saving"`
+}
+
+func (s *server) addTools() {
+	tool(s, "project_create", "Create a project file.", false, func(_ context.Context, a createArgs) (any, error) {
+		o := engine.CreateOptions{Name: a.Name, Path: a.Project, Width: a.Width, Height: a.Height, SampleRate: a.SampleRate}
+		if a.FrameRate != "" {
+			var err error
+			if o.FrameRate, err = rational.Parse(a.FrameRate); err != nil {
+				return nil, err
+			}
+		}
+		if _, _, err := s.eng.Create(o); err != nil {
+			return nil, err
+		}
+		return s.eng.Project(a.Project)
+	})
+	tool(s, "project_inspect", "Show settings, assets, sequences and revision.", true, func(_ context.Context, a projectArg) (any, error) { return s.eng.Project(a.Project) })
+	tool(s, "project_validate", "Check the project and its media files.", true, func(ctx context.Context, a projectArg) (any, error) { return s.eng.Validate(ctx, a.Project) })
+	tool(s, "project_undo", "Undo the last revision.", false, func(_ context.Context, a projectArg) (any, error) { return s.eng.Undo(a.Project) })
+	tool(s, "project_redo", "Redo an undone revision.", false, func(_ context.Context, a projectArg) (any, error) { return s.eng.Redo(a.Project) })
+	tool(s, "timeline_inspect", "Show a sequence's tracks, clips, transitions, gaps and markers.", true, func(_ context.Context, a sequenceArgs) (any, error) {
+		return s.eng.Timeline(a.Project, a.Sequence)
+	})
+	tool(s, "effect_list", "List effects and transitions with their parameters.", true, func(context.Context, struct{}) (any, error) {
+		return map[string]any{"effects": effects.List(), "transitions": effects.Transitions()}, nil
+	})
+	type inspectArgs struct {
+		Path string `json:"path" jsonschema:"media file in the workspace"`
+	}
+	tool(s, "media_inspect", "Show a media file's streams without importing it.", true, func(ctx context.Context, a inspectArgs) (any, error) {
+		info, typ, err := s.eng.Inspect(ctx, a.Path)
+		return map[string]any{"type": typ, "media": info}, err
+	})
+	tool(s, "media_analyze", "Detect silence, loudness, scene cuts, black and frozen picture. Frames can be used directly as source in and out points.", true, func(ctx context.Context, a analyzeArgs) (any, error) {
+		return s.eng.Analyze(ctx, a.Project, a.Asset, media.AnalyzeOptions{Kinds: a.Kinds, SilenceDb: a.SilenceDb, MinSeconds: a.MinSeconds, SceneScore: a.SceneScore})
+	})
+	tool(s, "transaction_apply", "Apply several editing operations as one revision: all succeed or nothing changes.", false, func(ctx context.Context, a transactionArgs) (any, error) {
+		calls := make([]engine.Call, len(a.Operations))
+		for i, o := range a.Operations {
+			var err error
+			if calls[i], err = engine.NewCall(o.Op, o.Args); err != nil {
+				return nil, err
+			}
+		}
+		return s.eng.Apply(ctx, a.Project, calls, a.DryRun)
+	})
+	tool(s, "render_plan", "Check that a render would work and summarize it, without rendering.", true, func(ctx context.Context, a renderArgs) (any, error) {
+		p, o, err := s.eng.Prepare(ctx, a.request())
+		if err != nil {
+			return nil, err
+		}
+		if _, err := render.Commands(s.eng.Tools, p, o); err != nil {
+			return nil, err
+		}
+		return map[string]any{"sequence": p.Sequence, "fromFrames": p.From, "frames": p.Frames, "layers": p.Layers, "audio": p.Audio, "warnings": p.Warnings}, nil
+	})
+	tool(s, "render_start", "Start rendering in the background and return a job. Later edits do not affect it.", false, func(ctx context.Context, a renderArgs) (any, error) {
+		return s.jobs.Start(ctx, a.request())
+	})
+	tool(s, "render_status", "Show a render job, optionally waiting for it.", true, func(ctx context.Context, a jobArgs) (any, error) {
+		return s.jobs.Get(ctx, a.Project, a.Job, time.Duration(max(0, min(a.WaitSeconds, 50)))*time.Second)
+	})
+	tool(s, "render_cancel", "Cancel a render job.", false, func(ctx context.Context, a jobArgs) (any, error) { return s.jobs.Cancel(ctx, a.Project, a.Job) })
+	tool(s, "render_export_frame", "Render one frame and return it as an image.", false, s.exportFrame)
+}
+
+func (s *server) exportFrame(ctx context.Context, a frameArgs) (any, error) {
+	p, st, err := s.eng.Load(a.Project)
+	if err != nil {
+		return nil, err
+	}
+	n, err := rational.ParseFrames(a.At, p.Settings.FrameRate)
+	if err != nil {
+		return nil, err
+	}
+	w := a.Width
+	if w == 0 {
+		w = min(960, p.Settings.Width)
+	}
+	w -= w % 2
+	h := max(16, w*p.Settings.Height/p.Settings.Width/2*2)
+	path := a.Output
+	if path == "" {
+		// Unique, so that concurrent calls do not collide.
+		if err := os.MkdirAll(st.StateDir(), 0o755); err != nil {
+			return nil, err
+		}
+		dir, err := os.MkdirTemp(st.StateDir(), "frame-")
+		if err != nil {
+			return nil, err
+		}
+		defer os.RemoveAll(dir)
+		path = filepath.Join(dir, "frame.png")
+	}
+	r, err := s.eng.Render(ctx, engine.RenderRequest{Project: a.Project, Sequence: a.Sequence, From: fmt.Sprintf("%df", n), To: fmt.Sprintf("%df", n+1),
+		Output: render.Output{Path: path, Preset: "png", Width: w, Height: h}}, nil)
+	if err != nil {
+		return nil, err
+	}
+	png, err := os.ReadFile(r.Path)
+	if err != nil {
+		return nil, err
+	}
+	info := map[string]any{"frame": n, "width": w, "height": h}
+	if a.Output != "" {
+		info["path"] = r.Path
+	}
+	res := reply(info)
+	res.Content = append(res.Content, &mcp.ImageContent{Data: png, MIMEType: "image/png"})
+	return res, nil
+}
+
+func (s *server) addResources() {
+	add := func(uri, name, desc, mime string, f func() (any, error)) {
+		s.AddResource(&mcp.Resource{URI: uri, Name: name, Description: desc, MIMEType: mime}, func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+			v, err := f()
+			if err != nil {
+				return nil, err
+			}
+			text, ok := v.(string)
+			if !ok {
+				b, err := json.Marshal(v)
+				if err != nil {
+					return nil, err
+				}
+				text = string(b)
+			}
+			return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: uri, MIMEType: mime, Text: text}}}, nil
+		})
+	}
+	const js = "application/json"
+	add("montago://project", "project", "The default project, montago.json", js, func() (any, error) {
+		p, _, err := s.eng.Load("")
+		return p, err
+	})
+	add("montago://timeline", "timeline", "First sequence of the default project", js, func() (any, error) { return s.eng.Timeline("", "") })
+	add("montago://media", "media", "Media catalogue of the default project", js, func() (any, error) {
+		p, _, err := s.eng.Load("")
+		if err != nil {
+			return nil, err
+		}
+		return append([]*project.Asset{}, p.Assets...), nil
+	})
+	add("montago://jobs", "jobs", "Render jobs of the default project", js, func() (any, error) { return s.jobs.List("") })
+	add("montago://effects", "effects", "Available effects", js, func() (any, error) { return effects.List(), nil })
+	add("montago://transitions", "transitions", "Available transitions", js, func() (any, error) { return effects.Transitions(), nil })
+	add("montago://presets", "presets", "Render presets", js, func() (any, error) { return render.Presets(), nil })
+	add("montago://schema/project", "project-schema", "JSON Schema of project files", "application/schema+json", func() (any, error) { return string(schemas.ProjectV1), nil })
+	add("montago://docs/editing", "editing-guide", "How time, clips, ripple, links and transitions behave", "text/markdown", func() (any, error) { return docs.Editing, nil })
+}
+
+func (s *server) addPrompts() {
+	add := func(name, desc, text string, args ...*mcp.PromptArgument) {
+		s.AddPrompt(&mcp.Prompt{Name: name, Description: desc, Arguments: args}, func(_ context.Context, r *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+			t := text + "\n\nInputs:"
+			for _, a := range args {
+				t += fmt.Sprintf("\n- %s: %s", a.Name, r.Params.Arguments[a.Name])
+			}
+			return &mcp.GetPromptResult{Description: desc, Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: t}}}}, nil
+		})
+	}
+	arg := func(name, desc string) *mcp.PromptArgument {
+		return &mcp.PromptArgument{Name: name, Description: desc, Required: true}
+	}
+	const finish = " Check with timeline_inspect and look at a few frames with render_export_frame. Then render_plan, render_start, and render_status until it finishes. Report the output path and any warnings."
+	add("remove_silence", "Cut silent sections out of a recording",
+		"Remove the silent sections of a recording. Create a project matching the source (media_inspect), import it, and add a video track (if it has picture) and an audio track. Find silence with media_analyze kinds [\"silence\"]. In one transaction_apply, add a clip for each non-silent range, in order, with in and out in frames, keeping about 5 frames of margin around speech and audioTrack set so sound stays linked."+finish,
+		arg("source", "recording in the workspace"), arg("output", "file to render"))
+	add("edit_podcast", "Clean up and level a podcast",
+		"Edit a podcast episode. Import the recordings, one track per speaker. Remove leading and trailing silence and pauses longer than 1.5 s, cutting all speaker tracks at the same times so they stay in sync. Per voice clip add highpass (80 Hz) and compressor. Use audio_normalize with targetLufs -16."+finish,
+		arg("sources", "recordings in the workspace"), arg("output", "file to render"))
+	add("vertical_video", "Make a vertical version of landscape footage",
+		"Turn landscape footage into a 1080x1920 video. Create a 1080x1920 project. Add the footage on V1 with transform fit cover and a blur, and again on V2 with transform fit contain, or only on V1 with fit cover and an x offset if the subject stays in one place. Look at frames to choose."+finish,
+		arg("source", "footage in the workspace"), arg("output", "file to render"))
+	add("social_video", "Cut a short social media video",
+		"Make a short, fast-paced video. Analyse the footage for scenes, choose the strongest moments, put the best first, and keep clips to 1-4 s. Join with hard cuts, and at most a few short transitions. Put music on its own track at a lower gain with an audio-fade out, and normalize to -14 LUFS."+finish,
+		arg("sources", "footage and music in the workspace"), arg("seconds", "target length"), arg("output", "file to render"))
+	add("assemble_storyboard", "Assemble a video from a storyboard",
+		"Assemble a video that follows a storyboard. Import the files it names, then build the whole timeline in one transaction_apply, using shot names as clip ids. Say which shots have no usable media rather than substituting others."+finish,
+		arg("storyboard", "ordered shots with files and lengths"), arg("output", "file to render"))
+}

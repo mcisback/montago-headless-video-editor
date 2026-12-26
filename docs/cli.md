@@ -1,0 +1,42 @@
+# Command line
+
+`montago <group> <command> --help` documents every flag.
+
+| Group | Commands |
+|---|---|
+| `project` | `init`, `inspect`, `validate`, `undo`, `redo`, `history`, `schema` |
+| `media` | `import`, `inspect`, `analyze`, `relink`, `remove` |
+| `timeline` | `create`, `inspect` |
+| `track` | `add`, `update`, `remove`, `close-gaps` |
+| `clip` | `add`, `trim`, `split`, `move`, `remove`, `duplicate`, `slip`, `roll`, `slide`, `speed`, `update`, `link`, `unlink` |
+| `effect` | `add`, `update`, `remove`, `list` |
+| `transition` | `add`, `remove`, `list` |
+| `audio` | `normalize`, `master-gain` |
+| `marker` | `add`, `remove` |
+| `render` | (render), `plan`, `frame`, `presets` |
+| `transaction` | `apply`, `ops` |
+| `mcp` | `serve` |
+| `doctor` | |
+
+## Conventions
+
+- `--project` selects a project file or directory; the default is
+  `./montago.json`. `-C dir` resolves all relative paths from `dir`.
+- `--json` prints exactly one document to stdout: `{"ok":true,"data":...}` or
+  `{"ok":false,"error":{"code","message","hint","details"}}`. Progress goes to
+  stderr (`--progress text|json|none`).
+- `--dry-run` on edits checks and prints the result without saving. On `render`
+  it plans without rendering.
+- Commands never prompt. Existing outputs are kept unless `--overwrite` is set.
+- Exit codes are listed in [SPECIFICATION.md](../SPECIFICATION.md#errors).
+- `MONTAGO_FFMPEG` and `MONTAGO_FFPROBE` select the binaries.
+
+## Transactions
+
+```bash
+montago transaction ops --json     # operations and their argument schemas
+montago transaction apply edit.json
+```
+
+`edit.json` is an array of `{"op": "clip_add", "args": {...}}`, applied as one
+revision or not at all. See [the example](../examples/quickstart/edit.json).

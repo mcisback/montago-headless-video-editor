@@ -1,0 +1,41 @@
+# MCP server
+
+```bash
+montago mcp serve --workspace /path/to/videos                    # stdio
+montago mcp serve --transport http --listen 127.0.0.1:8765 ...   # http://127.0.0.1:8765/mcp
+```
+
+## Security
+
+- All paths, including asset paths inside project files, must resolve inside the
+  workspace after following symlinks.
+- There is no shell or raw FFmpeg access. Playlist formats, which can refer to
+  other files and URLs, are refused.
+- HTTP refuses to listen beyond loopback unless `MONTAGO_MCP_TOKEN` is set; the
+  token is then required as `Authorization: Bearer ...`. There is no TLS: use a
+  reverse proxy for remote access.
+
+## Tools
+
+Every edit in `montago transaction ops` is a tool of the same name, with two more
+arguments: `project` and `dryRun`. The others are:
+
+| Tool | Purpose |
+|---|---|
+| `project_create`, `project_inspect`, `project_validate`, `project_undo`, `project_redo` | Projects |
+| `timeline_inspect`, `effect_list` | Discovery |
+| `media_inspect`, `media_analyze` | Files; analysis returns frames usable as in and out points |
+| `transaction_apply` | Several edits as one revision |
+| `render_plan`, `render_start`, `render_status`, `render_cancel` | Background renders |
+| `render_export_frame` | Returns a frame as an image |
+
+Failures set `isError` and return `{"error":{"code","message","hint"}}`.
+
+`render_start` works on a snapshot, so editing can continue. `render_status`
+can wait up to 50 s. Jobs belong to the server process: when it exits, they are
+canceled, and a job whose process died is reported as `interrupted`.
+
+Resources (`montago://project`, `timeline`, `media`, `jobs`, `effects`,
+`transitions`, `presets`, `schema/project`, `docs/editing`) describe the default
+project, `montago.json` in the workspace. Prompts: `remove_silence`,
+`edit_podcast`, `vertical_video`, `social_video`, `assemble_storyboard`.

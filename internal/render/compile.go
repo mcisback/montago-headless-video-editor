@@ -1,0 +1,518 @@
+package render
+
+import (
+	"fmt"
+	"math"
+	"math/big"
+	"strconv"
+	"strings"
+
+	"example.com/montago/internal/errs"
+	"example.com/montago/internal/ffmpeg"
+	"example.com/montago/internal/project"
+	"example.com/montago/internal/rational"
+)
+
+// preRoll is how far before the first needed frame an input is opened, so that
+// the frame on screen at that moment is decoded even at low or variable rates.
+const preRoll = 1_000_000 // microseconds
+
+// tolerance shifts source timestamps earlier to absorb container rounding
+// (Matroska stores milliseconds). See ARCHITECTURE.md, D4.
+const tolerance = 1000 // microseconds
+
+type compiler struct {
+	plan    *Plan
+	assets  map[string]PlanAsset
+	inputs  []string
+	nInputs int
+	chains  []string
+	filters map[string]bool
+	labels  int
+}
+
+func newCompiler(p *Plan) *compiler {
+	c := &compiler{plan: p, assets: map[string]PlanAsset{}, filters: map[string]bool{}}
+	for _, a := range p.Assets {
+		c.assets[a.ID] = a
+	}
+	return c
+}
+
+func fnum(f float64) string         { return strconv.FormatFloat(f, 'f', -1, 64) }
+func dbToLinear(db float64) float64 { return math.Pow(10, db/20) }
+
+// seconds formats microseconds the way FFmpeg options expect.
+func seconds(us int64) string { return fmt.Sprintf("%d.%06d", us/1e6, us%1e6) }
+
+func micros(x *big.Rat) *big.Rat { return rational.Mul(x, rational.Int(1e6)) }
+
+func (c *compiler) label(kind string) string {
+	c.labels++
+	return fmt.Sprintf("[%s%d]", kind, c.labels)
+}
+
+// chain appends "in filter,filter out". Filters contain only numbers and
+// catalogue constants, never text from the project, so no escaping is needed.
+func (c *compiler) chain(in string, filters []string, out string) {
+	for _, f := range filters {
+		name, _, _ := strings.Cut(f, "=")
+		c.filters[name] = true
+	}
+	c.chains = append(c.chains, in+strings.Join(filters, ",")+out)
+}
+
+// open adds an input positioned for a clip node, returning its index and the
+// exact offset in microseconds of the node's first frame from the input's zero.
+func (c *compiler) open(a PlanAsset, n ClipNode) (int, *big.Rat) {
+	fps, speed := c.plan.Settings.FrameRate, n.Speed.Rat()
+	srcFrame := rational.Add(rational.Int(n.SourceIn), rational.Mul(rational.Int(n.First), speed))
+	t0 := micros(rational.Quo(srcFrame, fps.Rat()))
+	if t0.Sign() < 0 { // rounding of handles at odd speeds
+		t0 = new(big.Rat)
+	}
+	length := micros(rational.Quo(rational.Mul(rational.Int(n.Frames), speed), fps.Rat()))
+	var opts []string
+	seek := max(0, rational.Floor(t0)-preRoll)
+	if seek > 0 {
+		opts = append(opts, "-ss", seconds(seek))
+	}
+	off := rational.Sub(t0, rational.Int(seek))
+	opts = append(opts, "-t", seconds(rational.Ceil(rational.Add(off, length))+preRoll))
+	c.inputs = append(c.inputs, ffmpeg.Input(a.Path, opts...)...)
+	c.nInputs++
+	return c.nInputs - 1, off
+}
+
+func (c *compiler) openImage(a PlanAsset, n ClipNode) int {
+	fps := c.plan.Settings.FrameRate
+	length := rational.Ceil(micros(rational.Seconds(n.Frames+1, fps)))
+	c.inputs = append(c.inputs, ffmpeg.Input(a.Path, "-f", "image2", "-pattern_type", "none", "-loop", "1", "-framerate", fps.String(), "-t", seconds(length))...)
+	c.nInputs++
+	return c.nInputs - 1
+}
+
+// clip renders a node to a full-canvas RGBA stream of exactly n.Frames frames.
+func (c *compiler) clip(n ClipNode) string {
+	a, set := c.assets[n.Asset], c.plan.Settings
+	fps := set.FrameRate
+	var f []string
+	var in int
+	if a.Type == project.Image {
+		in = c.openImage(a, n)
+		f = append(f, fmt.Sprintf("fps=fps=%s:start_time=0", fps))
+	} else {
+		var off *big.Rat
+		in, off = c.open(a, n)
+		// PTS, in microseconds, relative to the node's first frame, retimed.
+		shift := rational.Round(off) + tolerance
+		f = append(f, "settb=1/1000000",
+			fmt.Sprintf("setpts=(PTS-%d)*%d/%d", shift, n.Speed.Den, n.Speed.Num),
+			fmt.Sprintf("fps=fps=%s:start_time=0:round=up", fps))
+	}
+	f = append(f, "tpad=stop=-1:stop_mode=clone", fmt.Sprintf("trim=end_frame=%d", n.Frames))
+
+	v := a.Media.Video
+	matrix := ""
+	if v.ColorSpace == "" && !strings.HasPrefix(v.PixelFormat, "gbr") && !strings.HasPrefix(v.PixelFormat, "rgb") && !strings.HasPrefix(v.PixelFormat, "pal") {
+		// Untagged YUV: HD is BT.709 by convention, SD is BT.601.
+		matrix = "in_color_matrix=bt709"
+		if v.Height < 720 && v.Width < 1280 || a.Type == project.Image {
+			matrix = "in_color_matrix=bt601"
+		}
+	}
+	w, h := float64(v.Width), float64(v.Height)
+	var transform, fade *project.Effect
+	converted := false
+	for _, e := range n.Effects {
+		switch e.Type {
+		case "transform":
+			transform = e
+			continue
+		case "fade":
+			fade = e
+			continue
+		}
+		if !converted {
+			if matrix != "" {
+				f = append(f, "scale="+matrix)
+			}
+			f = append(f, "format=gbrap")
+			converted, matrix = true, ""
+		}
+		val := c.plan.effectValues(e)
+		f = append(f, videoEffect(e.Type, val.Num, val.Str, val.Bool)...)
+		if e.Type == "crop" {
+			w *= 1 - val.Num("left") - val.Num("right")
+			h *= 1 - val.Num("top") - val.Num("bottom")
+		}
+	}
+	if transform == nil {
+		transform = &project.Effect{Type: "transform"}
+	}
+	t := c.plan.effectValues(transform)
+	W, H := set.Width, set.Height
+	sx, sy := float64(W)/w, float64(H)/h
+	switch t.Str("fit") {
+	case "contain":
+		sx = min(sx, sy)
+		sy = sx
+	case "cover":
+		sx = max(sx, sy)
+		sy = sx
+	case "none":
+		sx, sy = 1, 1
+	}
+	pw := max(1, int(math.Round(w*sx*t.Num("scale"))))
+	ph := max(1, int(math.Round(h*sy*t.Num("scale"))))
+	scale := fmt.Sprintf("scale=%d:%d:flags=bicubic", pw, ph)
+	if matrix != "" {
+		scale += ":" + matrix
+	}
+	f = append(f, scale, "format=gbrap", "setsar=1")
+
+	switch deg := math.Mod(t.Num("rotation")+360, 360); deg {
+	case 0:
+	case 90:
+		f, pw, ph = append(f, "transpose=clock"), ph, pw
+	case 180:
+		f = append(f, "hflip", "vflip")
+	case 270:
+		f, pw, ph = append(f, "transpose=cclock"), ph, pw
+	default:
+		rad := deg * math.Pi / 180
+		s, k := math.Abs(math.Sin(rad)), math.Abs(math.Cos(rad))
+		rw, rh := int(math.Ceil(float64(pw)*k+float64(ph)*s)), int(math.Ceil(float64(pw)*s+float64(ph)*k))
+		f = append(f, fmt.Sprintf("rotate=a=%s:ow=%d:oh=%d:c=black@0", fnum(rad), rw, rh))
+		pw, ph = rw, rh
+	}
+	opacity := t.Num("opacity")
+	// Keep the visible part, then pad to the canvas with transparency.
+	x := int(math.Round(float64(W-pw)/2 + t.Num("x")))
+	y := int(math.Round(float64(H-ph)/2 + t.Num("y")))
+	x0, y0, x1, y1 := max(0, -x), max(0, -y), min(pw, W-x), min(ph, H-y)
+	if x0 >= x1 || y0 >= y1 { // entirely off canvas
+		x, y, x0, y0, x1, y1, opacity = 0, 0, 0, 0, 1, 1, 0
+	}
+	if x0 > 0 || y0 > 0 || x1 < pw || y1 < ph {
+		f = append(f, fmt.Sprintf("crop=%d:%d:%d:%d", x1-x0, y1-y0, x0, y0))
+	}
+	if x1-x0 < W || y1-y0 < H {
+		f = append(f, fmt.Sprintf("pad=%d:%d:%d:%d:black@0", W, H, x+x0, y+y0))
+	}
+	if opacity < 1 {
+		f = append(f, "colorchannelmixer=aa="+fnum(opacity))
+	}
+	if fade != nil {
+		fv := c.plan.effectValues(fade)
+		if k := int64(fv.Num("inFrames")); k > 0 && n.First <= 0 {
+			f = append(f, fmt.Sprintf("fade=t=in:s=%d:n=%d:alpha=1", -n.First, k))
+		}
+		if k := min(int64(fv.Num("outFrames")), n.Duration); k > 0 {
+			f = append(f, fmt.Sprintf("fade=t=out:s=%d:n=%d:alpha=1", n.Duration-k-n.First, k))
+		}
+	}
+	out := c.label("c")
+	c.chain(fmt.Sprintf("[%d:%d]", in, v.Index), f, out)
+	return out
+}
+
+// videoEffect lowers catalogue effects that work on the source picture. Inputs
+// and outputs are planar RGBA.
+func videoEffect(typ string, num func(string) float64, str func(string) string, flag func(string) bool) []string {
+	switch typ {
+	case "crop":
+		return []string{fmt.Sprintf("crop=w=max(1\\,round(iw*%s)):h=max(1\\,round(ih*%s)):x=iw*%s:y=ih*%s:exact=1",
+			fnum(1-num("left")-num("right")), fnum(1-num("top")-num("bottom")), fnum(num("left")), fnum(num("top")))}
+	case "flip":
+		var f []string
+		if flag("horizontal") {
+			f = append(f, "hflip")
+		}
+		if flag("vertical") {
+			f = append(f, "vflip")
+		}
+		return f
+	case "color-correction":
+		var f []string
+		gain, contrast, bright, gamma := math.Pow(2, num("exposure")), num("contrast"), num("brightness"), num("gamma")
+		if gain != 1 || contrast != 1 || bright != 0 || gamma != 1 {
+			e := fmt.Sprintf("255*pow(clip((val/255*%s-0.5)*%s+0.5+%s\\,0\\,1)\\,%s)+0.5", fnum(gain), fnum(contrast), fnum(bright), fnum(1/gamma))
+			f = append(f, fmt.Sprintf("lutrgb=r=%s:g=%s:b=%s", e, e, e))
+		}
+		if s := num("saturation"); s != 1 {
+			r, g, b := 0.2126*(1-s), 0.7152*(1-s), 0.0722*(1-s)
+			f = append(f, fmt.Sprintf("colorchannelmixer=rr=%s:rg=%s:rb=%s:gr=%s:gg=%s:gb=%s:br=%s:bg=%s:bb=%s",
+				fnum(r+s), fnum(g), fnum(b), fnum(r), fnum(g+s), fnum(b), fnum(r), fnum(g), fnum(b+s)))
+		}
+		return f
+	case "blur":
+		return []string{"gblur=sigma=" + fnum(num("radius"))}
+	case "sharpen":
+		k := int(math.Round(num("amount") * 100))
+		m := fmt.Sprintf("0 -%d 0 -%d %d -%d 0 -%d 0", k, k, 100+4*k, k, k)
+		id := "0 0 0 0 1 0 0 0 0"
+		return []string{fmt.Sprintf("convolution=0m='%s':1m='%s':2m='%s':3m='%s':0rdiv=0.01:1rdiv=0.01:2rdiv=0.01:3rdiv=1", m, m, m, id)}
+	case "chroma-key":
+		return []string{"format=yuva444p", fmt.Sprintf("chromakey=0x%s:%s:%s", str("color")[1:], fnum(num("similarity")), fnum(num("blend"))), "format=gbrap"}
+	}
+	panic("render: no lowering for effect " + typ)
+}
+
+var xfade = map[string]string{
+	"dissolve": "fade", "fade-black": "fadeblack", "fade-white": "fadewhite", "zoom-in": "zoomin", "circle-open": "circleopen",
+	"wipe-left": "wipeleft", "wipe-right": "wiperight", "wipe-up": "wipeup", "wipe-down": "wipedown",
+	"slide-left": "slideleft", "slide-right": "slideright", "slide-up": "slideup", "slide-down": "slidedown",
+}
+
+// cut drops leading and trailing frames of a lone clip that fall outside the
+// rendered range before decoding them, unless a fade depends on them.
+func (c *compiler) cut(l Layer) Layer {
+	if len(l.Clips) != 1 {
+		return l
+	}
+	n := l.Clips[0]
+	head := max(0, c.plan.From-l.Start)
+	for _, e := range n.Effects {
+		if e.Type == "fade" {
+			v := c.plan.effectValues(e)
+			head = min(head, n.Duration-min(n.Duration, int64(v.Num("outFrames"))))
+			if head < int64(v.Num("inFrames")) {
+				head = 0
+			}
+		}
+	}
+	end := min(l.Frames, c.plan.From+c.plan.Frames-l.Start)
+	n.First += head
+	n.Frames = end - head
+	return Layer{Track: l.Track, Start: l.Start + head, Frames: n.Frames, Clips: []ClipNode{n}}
+}
+
+// video builds the composite and returns its label.
+func (c *compiler) video() string {
+	set, fps := c.plan.Settings, c.plan.Settings.FrameRate
+	base := c.label("base")
+	c.chain("", []string{fmt.Sprintf("color=c=black:s=%dx%d:r=%s", set.Width, set.Height, fps), "format=gbrp", fmt.Sprintf("trim=end_frame=%d", c.plan.Frames)}, base)
+	for _, l := range c.plan.Layers {
+		l = c.cut(l)
+		cur := c.clip(l.Clips[0])
+		for i, x := range l.Transitions {
+			next, out := c.clip(l.Clips[i+1]), c.label("x")
+			us := func(n int64) string { return seconds(rational.Round(micros(rational.Seconds(n, fps)))) }
+			c.chain(cur+next, []string{fmt.Sprintf("xfade=transition=%s:duration=%s:offset=%s", xfade[x.Type], us(x.Frames), us(x.Offset))}, out)
+			cur = out
+		}
+		first := max(0, c.plan.From-l.Start)
+		last := min(l.Frames, c.plan.From+c.plan.Frames-l.Start)
+		at := l.Start + first - c.plan.From
+		placed, out := c.label("l"), c.label("o")
+		c.chain(cur, []string{fmt.Sprintf("trim=start_frame=%d:end_frame=%d", first, last),
+			fmt.Sprintf("setpts=PTS-STARTPTS+%d*%d/(%d*TB)", at, fps.Den, fps.Num)}, placed)
+		c.chain(base+placed, []string{"overlay=format=gbrp:eof_action=pass"}, out)
+		base = out
+	}
+	return base
+}
+
+// tempo splits a speed into factors that keep atempo's quality range.
+func tempo(speed float64) []string {
+	var f []string
+	for ; speed > 2; speed /= 2 {
+		f = append(f, "atempo=2")
+	}
+	for ; speed < 0.5; speed *= 2 {
+		f = append(f, "atempo=0.5")
+	}
+	if speed != 1 {
+		f = append(f, "atempo="+fnum(speed))
+	}
+	return f
+}
+
+func audioEffect(typ string, num func(string) float64) []string {
+	switch typ {
+	case "gain":
+		return []string{"volume=" + fnum(num("db")) + "dB"}
+	case "pan":
+		p := num("position")
+		return []string{fmt.Sprintf("pan=stereo|c0=%s*c0|c1=%s*c1", fnum(min(1, 1-p)), fnum(min(1, 1+p)))}
+	case "highpass", "lowpass":
+		return []string{typ + "=f=" + fnum(num("frequency"))}
+	case "equalizer":
+		return []string{fmt.Sprintf("equalizer=f=%s:t=q:w=%s:g=%s", fnum(num("frequency")), fnum(num("q")), fnum(num("gainDb")))}
+	case "compressor":
+		return []string{fmt.Sprintf("acompressor=threshold=%s:ratio=%s:attack=%s:release=%s:makeup=%s", fnum(dbToLinear(num("thresholdDb"))),
+			fnum(num("ratio")), fnum(num("attackMs")), fnum(num("releaseMs")), fnum(dbToLinear(num("makeupDb"))))}
+	case "denoise":
+		return []string{"afftdn=nr=" + fnum(num("reductionDb"))}
+	}
+	panic("render: no lowering for effect " + typ)
+}
+
+func (c *compiler) samples(frame int64) int64 {
+	return rational.Samples(frame, c.plan.Settings.FrameRate, c.plan.Settings.SampleRate)
+}
+
+func (c *compiler) audioItem(it AudioItem) string {
+	a, rate := c.assets[it.Asset], c.plan.Settings.SampleRate
+	in, off := c.open(a, it.ClipNode)
+	start, total := c.samples(it.Start), c.samples(it.Start+it.Frames)-c.samples(it.Start)
+	perMicro := big.NewRat(int64(rate), 1e6)
+	src0 := rational.Round(rational.Mul(off, perMicro))
+	src1 := src0 + rational.Ceil(rational.Mul(rational.Int(total), it.Speed.Rat()))
+
+	f := []string{fmt.Sprintf("aresample=%d:async=1:first_pts=0", rate)}
+	if a.Media.Audio.Channels == 1 {
+		// The default upmix attenuates mono by 3 dB.
+		f = append(f, "pan=stereo|c0=c0|c1=c0")
+	}
+	f = append(f, "aformat=sample_fmts=fltp:channel_layouts=stereo",
+		fmt.Sprintf("atrim=start_sample=%d:end_sample=%d", src0, src1), "asetpts=N/SR/TB")
+	f = append(f, tempo(it.Speed.Float())...)
+	f = append(f, fmt.Sprintf("apad=whole_len=%d", total), fmt.Sprintf("atrim=end_sample=%d", total))
+
+	// local converts a clip-local frame to a sample index in this stream.
+	local := func(frame int64) int64 { return c.samples(it.Start+frame-it.First) - start }
+	fade := func(dir string, from, to int64, curve string) {
+		if to > from {
+			f = append(f, fmt.Sprintf("afade=t=%s:ss=%d:ns=%d:curve=%s", dir, from, to-from, curve))
+		}
+	}
+	for _, e := range it.Effects {
+		v := c.plan.effectValues(e)
+		if e.Type != "audio-fade" {
+			f = append(f, audioEffect(e.Type, v.Num)...)
+			continue
+		}
+		if k := min(int64(v.Num("inFrames")), it.Duration); k > 0 {
+			fade("in", local(0), local(k), "tri")
+		}
+		if k := min(int64(v.Num("outFrames")), it.Duration); k > 0 {
+			fade("out", local(it.Duration-k), local(it.Duration), "tri")
+		}
+	}
+	curve := map[string]string{"crossfade": "qsin", "crossfade-linear": "tri"}
+	if x := it.FadeIn; x != nil {
+		fade("in", 0, local(it.First+x.Frames), curve[x.Type])
+	}
+	if x := it.FadeOut; x != nil {
+		fade("out", local(it.First+it.Frames-x.Frames), total, curve[x.Type])
+	}
+	if it.GainDb != 0 {
+		f = append(f, "volume="+fnum(it.GainDb)+"dB")
+	}
+	if start > 0 {
+		f = append(f, fmt.Sprintf("adelay=%dS:all=1", start))
+	}
+	out := c.label("a")
+	c.chain(fmt.Sprintf("[%d:%d]", in, a.Media.Audio.Index), f, out)
+	return out
+}
+
+// audio builds the mix. normalizeDb, when set, is the measured loudness
+// correction. With measure, the result is the whole unprocessed mix.
+func (c *compiler) audio(normalizeDb *float64, measure bool) string {
+	var in strings.Builder
+	for _, it := range c.plan.Audio {
+		in.WriteString(c.audioItem(it))
+	}
+	var f []string
+	if n := len(c.plan.Audio); n > 1 {
+		f = append(f, fmt.Sprintf("amix=inputs=%d:normalize=0:duration=longest", n))
+	}
+	gain := c.plan.GainDb
+	if normalizeDb != nil {
+		gain += *normalizeDb
+	}
+	f = append(f, "volume="+fnum(gain)+"dB")
+	out := c.label("m")
+	if measure {
+		f = append(f, "ebur128=peak=true:framelog=quiet")
+	} else {
+		if normalizeDb != nil {
+			f = append(f, fmt.Sprintf("alimiter=limit=%s:level=0:latency=1", fnum(dbToLinear(c.plan.Loudness.PeakDb))))
+		}
+		from, to := c.samples(c.plan.From), c.samples(c.plan.From+c.plan.Frames)
+		f = append(f, fmt.Sprintf("apad=whole_len=%d", to), fmt.Sprintf("atrim=start_sample=%d:end_sample=%d", from, to), "asetpts=N/SR/TB")
+	}
+	c.chain(in.String(), f, out)
+	return out
+}
+
+func (c *compiler) args(level string) []string {
+	return append(append(ffmpeg.Base(level), c.inputs...), "-filter_complex", strings.Join(c.chains, ";\n"))
+}
+
+// measureArgs is the loudness analysis pass.
+func measureArgs(p *Plan) ([]string, map[string]bool) {
+	c := newCompiler(p)
+	out := c.audio(nil, true)
+	return append(c.args("info"), "-map", out, "-f", "null", "-"), c.filters
+}
+
+// encodeArgs is the output pass, without the output path.
+func encodeArgs(p *Plan, o Output, pr Preset, normalizeDb *float64) ([]string, map[string]bool, error) {
+	c := newCompiler(p)
+	var maps, enc []string
+	if pr.VideoEncoder != "" {
+		v := c.video()
+		w, h := o.size(p, pr)
+		f := []string{}
+		if w != p.Settings.Width || h != p.Settings.Height {
+			f = append(f, fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bicubic", w, h), fmt.Sprintf("pad=%d:%d:-1:-1", w, h), "setsar=1")
+		}
+		if strings.HasPrefix(pr.PixelFormat, "yuv") {
+			f = append(f, "scale=out_color_matrix=bt709:out_range=tv", "format="+pr.PixelFormat,
+				"setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv")
+			enc = append(enc, "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv")
+		} else {
+			f = append(f, "format="+pr.PixelFormat)
+		}
+		c.chain(v, f, "[vout]")
+		maps = append(maps, "-map", "[vout]")
+		// The graph emits exactly p.Frames frames. -frames:v must not be added: on
+		// reaching it, FFmpeg drops the last partial audio packet.
+		enc = append(enc, "-c:v", pr.VideoEncoder, "-r", p.Settings.FrameRate.String())
+		enc = append(enc, pr.videoFlags...)
+		switch {
+		case o.VideoBitrate != "":
+			enc = append(enc, "-b:v", o.VideoBitrate)
+		case o.CRF != nil && pr.crf == "":
+			return nil, nil, errs.New(errs.Usage, "preset %s has no CRF setting", pr.Name)
+		case o.CRF != nil:
+			enc = append(enc, "-crf", strconv.Itoa(*o.CRF))
+		case pr.crf != "":
+			enc = append(enc, "-crf", pr.crf)
+		}
+	}
+	if pr.AudioEncoder != "" && len(p.Audio) > 0 {
+		maps = append(maps, "-map", c.audio(normalizeDb, false))
+		enc = append(enc, "-c:a", pr.AudioEncoder, "-ar", strconv.Itoa(audioRate(pr, p)))
+		if o.AudioBitrate != "" {
+			enc = append(enc, "-b:a", o.AudioBitrate)
+		} else if pr.audioRate != "" {
+			enc = append(enc, "-b:a", pr.audioRate)
+		}
+	}
+	if len(maps) == 0 {
+		return nil, nil, errs.New(errs.Validation, "sequence %s has no audio for preset %s", p.Sequence, pr.Name)
+	}
+	args := append(c.args("error"), maps...)
+	args = append(append(args, enc...), "-map_metadata", "-1")
+	return append(args, pr.muxFlags...), c.filters, nil
+}
+
+// audioRate is the project rate except for codecs with a fixed rate.
+func audioRate(pr Preset, p *Plan) int {
+	if pr.AudioEncoder == "libopus" {
+		return 48000
+	}
+	return p.Settings.SampleRate
+}
+
+// Filters lists every FFmpeg filter the compiler can emit.
+func Filters() []string {
+	return strings.Fields(`acompressor adelay aformat afade afftdn alimiter amix apad aresample asetpts atempo atrim
+		chromakey color colorchannelmixer convolution crop ebur128 equalizer fade format fps gblur hflip highpass lowpass
+		lutrgb overlay pad pan rotate scale setparams setpts setsar settb tpad transpose trim vflip volume xfade`)
+}

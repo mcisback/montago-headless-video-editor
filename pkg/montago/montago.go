@@ -1,0 +1,260 @@
+// Package montago embeds the Montago editing engine in Go programs.
+//
+// A Project is a handle to a project file. Every edit is saved atomically as one
+// undoable revision; use Apply for several edits in one revision.
+package montago
+
+import (
+	"context"
+	"encoding/json"
+
+	"example.com/montago/internal/effects"
+	"example.com/montago/internal/engine"
+	"example.com/montago/internal/errs"
+	"example.com/montago/internal/media"
+	"example.com/montago/internal/project"
+	"example.com/montago/internal/rational"
+	"example.com/montago/internal/render"
+)
+
+type (
+	// Rational is an exact fraction, used for frame rates and speeds.
+	Rational = rational.Rational
+	// Error carries a stable Code. Retrieve it with errors.As.
+	Error = errs.Error
+	Code  = errs.Code
+
+	Document         = project.Project // the project file's content
+	Asset            = project.Asset
+	MediaInfo        = project.MediaInfo
+	Timeline         = engine.SequenceView
+	Clip             = engine.ClipView
+	Transition       = project.Transition
+	Effect           = project.Effect
+	ValidationReport = engine.ValidationReport
+	ApplyResult      = engine.ApplyResult
+	StepResult       = engine.StepResult
+
+	// Operation is one edit in a transaction; see Op.
+	Operation = engine.Call
+
+	MediaImport    = engine.MediaImportArgs
+	TrackAdd       = engine.TrackAddArgs
+	TrackUpdate    = engine.TrackUpdateArgs
+	ClipAdd        = engine.ClipAddArgs
+	ClipTrim       = engine.ClipTrimArgs
+	ClipSplit      = engine.ClipSplitArgs
+	ClipMove       = engine.ClipMoveArgs
+	ClipRemove     = engine.ClipRemoveArgs
+	EffectAdd      = engine.EffectAddArgs
+	TransitionAdd  = engine.TransitionAddArgs
+	AudioNormalize = engine.AudioNormalizeArgs
+
+	Analysis       = media.Analysis
+	AnalyzeOptions = media.AnalyzeOptions
+	Plan           = render.Plan
+	Output         = render.Output
+	Progress       = render.Progress
+	RenderResult   = render.Result
+	EffectSpec     = effects.Spec
+	Preset         = render.Preset
+)
+
+// Error codes.
+const (
+	ErrUsage       = errs.Usage
+	ErrValidation  = errs.Validation
+	ErrNotFound    = errs.NotFound
+	ErrConflict    = errs.Conflict
+	ErrMedia       = errs.Media
+	ErrRender      = errs.Render
+	ErrUnsupported = errs.Unsupported
+	ErrForbidden   = errs.Forbidden
+	ErrCanceled    = errs.Canceled
+)
+
+// Project is a handle to a project file. It is safe for concurrent use.
+type Project struct {
+	eng  *engine.Engine
+	path string
+}
+
+// ProjectOptions configures NewProject. Zero values mean 1920x1080, 30 fps,
+// 48 kHz and ./montago.json.
+type ProjectOptions struct {
+	Path          string
+	Name          string
+	Width, Height int
+	FPS           Rational
+	SampleRate    int
+}
+
+// NewProject creates a project file. It fails if the file exists.
+func NewProject(o ProjectOptions) (*Project, error) {
+	eng, err := engine.New(".")
+	if err != nil {
+		return nil, err
+	}
+	_, path, err := eng.Create(engine.CreateOptions{Name: o.Name, Path: o.Path, Width: o.Width, Height: o.Height, FrameRate: o.FPS, SampleRate: o.SampleRate})
+	if err != nil {
+		return nil, err
+	}
+	return &Project{eng, path}, nil
+}
+
+// Open opens an existing project file or directory.
+func Open(path string) (*Project, error) {
+	eng, err := engine.New(".")
+	if err != nil {
+		return nil, err
+	}
+	_, s, err := eng.Load(path)
+	if err != nil {
+		return nil, err
+	}
+	return &Project{eng, s.Path}, nil
+}
+
+// Path is the absolute path of the project file.
+func (p *Project) Path() string { return p.path }
+
+// Document returns a copy of the current project content.
+func (p *Project) Document() (*Document, error) {
+	d, _, err := p.eng.Load(p.path)
+	return d, err
+}
+
+// Timeline describes a sequence; an empty id means the first.
+func (p *Project) Timeline(sequence string) (*Timeline, error) {
+	return p.eng.Timeline(p.path, sequence)
+}
+
+func (p *Project) Validate(ctx context.Context) (*ValidationReport, error) {
+	return p.eng.Validate(ctx, p.path)
+}
+
+// Op builds an operation for Apply from a name such as "clip_add" and its
+// argument struct or a map.
+func Op(name string, args any) (Operation, error) { return engine.NewCall(name, args) }
+
+// Apply runs operations atomically as one revision.
+func (p *Project) Apply(ctx context.Context, ops ...Operation) (*ApplyResult, error) {
+	return p.eng.Apply(ctx, p.path, ops, false)
+}
+
+// DryRun is Apply without saving.
+func (p *Project) DryRun(ctx context.Context, ops ...Operation) (*ApplyResult, error) {
+	return p.eng.Apply(ctx, p.path, ops, true)
+}
+
+func one[R any](ctx context.Context, p *Project, name string, args any) (R, error) {
+	var zero R
+	op, err := Op(name, args)
+	if err != nil {
+		return zero, err
+	}
+	r, err := p.Apply(ctx, op)
+	if err != nil {
+		return zero, err
+	}
+	return r.Results[0].(R), nil
+}
+
+func (p *Project) clips(ctx context.Context, name string, args any) ([]Clip, error) {
+	r, err := one[engine.ClipsResult](ctx, p, name, args)
+	return r.Clips, err
+}
+
+// ImportMedia adds files to the catalogue.
+func (p *Project) ImportMedia(ctx context.Context, paths ...string) ([]*Asset, error) {
+	r, err := one[engine.AssetsResult](ctx, p, "media_import", MediaImport{Paths: paths})
+	return r.Assets, err
+}
+
+// AddTrack returns the new track's id.
+func (p *Project) AddTrack(ctx context.Context, a TrackAdd) (string, error) {
+	r, err := one[engine.IDResult](ctx, p, "track_add", a)
+	return r.ID, err
+}
+
+// AddClip returns the clip, followed by its linked audio clip if any.
+func (p *Project) AddClip(ctx context.Context, a ClipAdd) ([]Clip, error) {
+	return p.clips(ctx, "clip_add", a)
+}
+func (p *Project) TrimClip(ctx context.Context, a ClipTrim) ([]Clip, error) {
+	return p.clips(ctx, "clip_trim", a)
+}
+func (p *Project) MoveClip(ctx context.Context, a ClipMove) ([]Clip, error) {
+	return p.clips(ctx, "clip_move", a)
+}
+func (p *Project) RemoveClip(ctx context.Context, a ClipRemove) ([]Clip, error) {
+	return p.clips(ctx, "clip_remove", a)
+}
+
+// SplitClip returns the parts before and after the cut, including linked clips.
+func (p *Project) SplitClip(ctx context.Context, a ClipSplit) (left, right []Clip, err error) {
+	r, err := one[engine.ClipSplitResult](ctx, p, "clip_split", a)
+	return r.Left, r.Right, err
+}
+
+func (p *Project) AddEffect(ctx context.Context, a EffectAdd) (*Effect, error) {
+	r, err := one[engine.EffectResult](ctx, p, "effect_add", a)
+	return r.Effect, err
+}
+
+func (p *Project) AddTransition(ctx context.Context, a TransitionAdd) (*Transition, error) {
+	return one[*project.Transition](ctx, p, "transition_add", a)
+}
+
+func (p *Project) NormalizeAudio(ctx context.Context, a AudioNormalize) error {
+	_, err := one[*project.Master](ctx, p, "audio_normalize", a)
+	return err
+}
+
+func (p *Project) Undo() (*StepResult, error) { return p.eng.Undo(p.path) }
+func (p *Project) Redo() (*StepResult, error) { return p.eng.Redo(p.path) }
+
+// Analyze runs detectors on an asset, by id or name.
+func (p *Project) Analyze(ctx context.Context, asset string, o AnalyzeOptions) (*Analysis, error) {
+	return p.eng.Analyze(ctx, p.path, asset, o)
+}
+
+// RenderOptions selects a range and output. From and To are times such as "2s".
+type RenderOptions struct {
+	Sequence   string
+	From, To   string
+	Output     Output
+	OnProgress func(Progress)
+}
+
+func (p *Project) request(o RenderOptions) engine.RenderRequest {
+	return engine.RenderRequest{Project: p.path, Sequence: o.Sequence, From: o.From, To: o.To, Output: o.Output}
+}
+
+// Plan builds and checks the render graph without rendering.
+func (p *Project) Plan(ctx context.Context, o RenderOptions) (*Plan, error) {
+	plan, _, err := p.eng.Prepare(ctx, p.request(o))
+	return plan, err
+}
+
+// Render blocks until the file is complete or ctx is canceled.
+func (p *Project) Render(ctx context.Context, o RenderOptions) (*RenderResult, error) {
+	return p.eng.Render(ctx, p.request(o), o.OnProgress)
+}
+
+// Operations lists operation names with the JSON Schema of their arguments.
+func Operations() map[string]json.RawMessage {
+	out := map[string]json.RawMessage{}
+	for _, o := range engine.Ops() {
+		b, err := json.Marshal(o.Schema)
+		if err != nil {
+			panic(err)
+		}
+		out[o.Name] = b
+	}
+	return out
+}
+
+func Effects() []EffectSpec     { return effects.List() }
+func Transitions() []EffectSpec { return effects.Transitions() }
+func Presets() []Preset         { return render.Presets() }
