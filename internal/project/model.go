@@ -77,6 +77,31 @@ type Sequence struct {
 	Tracks  []*Track  `json:"tracks"`
 	Markers []*Marker `json:"markers,omitempty"`
 	Master  *Master   `json:"master,omitempty"`
+	// Captions are drawn above all tracks.
+	Captions []*CaptionTrack `json:"captions,omitempty"`
+}
+
+// How a caption track is rendered.
+const (
+	CaptionsBurn  = "burn"  // drawn into the picture
+	CaptionsEmbed = "embed" // a selectable subtitle stream
+	CaptionsOff   = "off"
+)
+
+type CaptionTrack struct {
+	ID       string     `json:"id"`
+	Language string     `json:"language,omitempty"`
+	Mode     string     `json:"mode,omitempty"`     // default burn
+	Position string     `json:"position,omitempty"` // bottom (default), middle or top
+	Style    *TextStyle `json:"style,omitempty"`
+	Cues     []*Cue     `json:"cues"`
+}
+
+type Cue struct {
+	ID          string `json:"id"`
+	StartFrames int64  `json:"startFrames"`
+	EndFrames   int64  `json:"endFrames"`
+	Text        string `json:"text"`
 }
 
 // Text is the content of a title clip.
@@ -294,6 +319,12 @@ func (p *Project) EachID(f func(kind, id string)) {
 		f("sequence", s.ID)
 		for _, m := range s.Markers {
 			f("marker", m.ID)
+		}
+		for _, t := range s.Captions {
+			f("caption", t.ID)
+			for _, c := range t.Cues {
+				f("cue", c.ID)
+			}
 		}
 		for _, t := range s.Tracks {
 			for _, c := range t.Clips {

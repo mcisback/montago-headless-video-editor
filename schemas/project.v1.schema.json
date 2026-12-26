@@ -291,6 +291,12 @@
               }
             }
           }
+        },
+        "captions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/captionTrack"
+          }
         }
       }
     },
@@ -594,6 +600,74 @@
         },
         "style": {
           "$ref": "#/$defs/textStyle"
+        }
+      }
+    },
+    "captionTrack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "cues"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "language": {
+          "type": "string",
+          "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+        },
+        "mode": {
+          "enum": [
+            "burn",
+            "embed",
+            "off"
+          ]
+        },
+        "position": {
+          "enum": [
+            "bottom",
+            "middle",
+            "top"
+          ]
+        },
+        "style": {
+          "$ref": "#/$defs/textStyle"
+        },
+        "cues": {
+          "type": "array",
+          "description": "Ordered by start; may overlap",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "startFrames",
+              "endFrames",
+              "text"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "startFrames": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000
+              },
+              "endFrames": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 5000
+              }
+            }
+          }
         }
       }
     }

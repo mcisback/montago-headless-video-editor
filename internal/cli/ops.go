@@ -251,6 +251,38 @@ func (a *app) keyframeCmd() *cobra.Command {
 		a.op("copy from to", "keyframe_copy"))
 }
 
+func (a *app) captionCmd() *cobra.Command {
+	var over bool
+	var track, output string
+	export := command("export", "Write a caption track as .srt or .vtt", cobra.NoArgs, func(c *cobra.Command, _ []string) error {
+		r, err := a.eng.ExportCaptions(c.Context(), a.project, track, output, over)
+		if err != nil {
+			return err
+		}
+		return a.emit(r, func(w io.Writer) { fmt.Fprintf(w, "%s  %d cues\n", r.Path, r.Cues) })
+	})
+	export.Flags().StringVarP(&output, "output", "o", "", "file to write")
+	export.Flags().BoolVar(&over, "overwrite", false, "replace an existing file")
+	export.MarkFlagRequired("output")
+	list := command("list", "Show a track's captions", cobra.NoArgs, func(*cobra.Command, []string) error {
+		t, err := a.eng.Captions(a.project, track)
+		if err != nil {
+			return err
+		}
+		return a.emit(t, func(w io.Writer) {
+			for _, c := range t.Cues {
+				fmt.Fprintf(w, "%-10s frames %d-%d  %q\n", c.ID, c.StartFrames, c.EndFrames, c.Text)
+			}
+		})
+	})
+	for _, c := range []*cobra.Command{export, list} {
+		c.Flags().StringVar(&track, "track", "", "caption track id (default the first)")
+	}
+	return a.group("caption", "Captions and subtitles", a.op("import path", "caption_import"), export, list, a.op("add text", "caption_add"),
+		a.op("update cue", "caption_update"), a.op("remove cue", "caption_remove"), a.op("style track", "caption_style"),
+		a.op("remove-track track", "caption_track_remove"))
+}
+
 func (a *app) audioCmd() *cobra.Command {
 	return a.group("audio", "Master audio settings", a.op("normalize", "audio_normalize"), a.op("master-gain gainDb", "audio_master_gain"))
 }

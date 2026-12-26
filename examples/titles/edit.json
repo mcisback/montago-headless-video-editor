@@ -1,0 +1,13 @@
+[
+  {"op": "media_import", "args": {"paths": ["media/two.mp4"]}},
+  {"op": "track_add", "args": {"type": "video"}},
+  {"op": "track_add", "args": {"type": "video", "name": "titles"}},
+  {"op": "clip_add", "args": {"asset": "two.mp4", "track": "V1", "duration": "6s", "id": "background"}},
+  {"op": "keyframe_add", "args": {"clip": "background", "param": "scale", "at": "0", "value": 1, "easing": "ease-in-out"}},
+  {"op": "keyframe_add", "args": {"clip": "background", "param": "scale", "at": "6s", "value": 1.3}},
+  {"op": "title_add", "args": {"text": "Montago", "track": "V2", "at": "15f", "duration": "4s", "id": "headline", "size": 120, "bold": true, "y": -60, "shadowColor": "#000000a0", "shadowX": 4, "shadowY": 6, "shadowBlur": 8}},
+  {"op": "keyframe_add", "args": {"clip": "headline", "param": "x", "at": "0", "value": -900, "easing": "ease-out"}},
+  {"op": "keyframe_add", "args": {"clip": "headline", "param": "x", "at": "1s", "value": 0}},
+  {"op": "effect_add", "args": {"clip": "headline", "type": "fade", "params": {"outFrames": 15}}},
+  {"op": "caption_add", "args": {"start": "2s", "end": "4s", "text": "Titles, captions and animation,\nwithout a user interface"}}
+]

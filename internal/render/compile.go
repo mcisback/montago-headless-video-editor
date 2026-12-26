@@ -2,11 +2,15 @@ package render
 
 import (
 	"fmt"
+	"image"
+	"image/draw"
 	"math"
 	"math/big"
+	"path/filepath"
 	"strconv"
 	"strings"
 
+	"github.com/mcisback/montago-headless-video-editor/internal/captions"
 	"github.com/mcisback/montago-headless-video-editor/internal/effects"
 	"github.com/mcisback/montago-headless-video-editor/internal/errs"
 	"github.com/mcisback/montago-headless-video-editor/internal/ffmpeg"
@@ -471,6 +475,102 @@ func (c *compiler) animatedGain(it AudioItem, keys []*effects.Keyframe) []string
 	return []string{fmt.Sprintf("asetnsamples=n=%d:p=0", block), "volume=volume=" + e + ":eval=frame", "asetnsamples=n=1024:p=0"}
 }
 
+// captions overlays burned-in caption tracks and returns the new label.
+func (c *compiler) captions(base string) string {
+	set, fps := c.plan.Settings, c.plan.Settings.FrameRate
+	for _, t := range c.plan.Captions {
+		if t.Mode != project.CaptionsBurn {
+			continue
+		}
+		var list strings.Builder
+		list.WriteString("ffconcat version 1.0\n")
+		seen := map[string]string{}
+		for _, seg := range t.segments(c.plan.Frames) {
+			name, ok := seen[seg.text]
+			if !ok {
+				img, err := c.captionImage(t, seg.text)
+				var data []byte
+				if err == nil {
+					data, err = text.PNG(img)
+				}
+				name = c.file("png", data, err)
+				seen[seg.text] = name
+			}
+			// The image reader's clock is set to one tick per project frame.
+			fmt.Fprintf(&list, "file %s\noption framerate %s\nduration %s\n", name, fps, seconds(rational.Round(micros(rational.Seconds(seg.frames, fps)))))
+		}
+		// safe=0 permits the framerate option. The list names only files that
+		// this compiler generated.
+		c.inputs = append(c.inputs, ffmpeg.Input(c.file("ffconcat", []byte(list.String()), nil), "-f", "concat", "-safe", "0")...)
+		c.nInputs++
+		pic, out := c.label("t"), c.label("o")
+		c.chain(fmt.Sprintf("[%d:0]", c.nInputs-1), []string{fmt.Sprintf("fps=fps=%s:start_time=0", fps), "tpad=stop=-1:stop_mode=clone",
+			fmt.Sprintf("trim=end_frame=%d", c.plan.Frames), fmt.Sprintf("scale=%d:%d", set.Width, set.Height), "format=gbrap", "setsar=1"}, pic)
+		c.chain(base+pic, []string{"overlay=format=gbrp:eof_action=pass"}, out)
+		base = out
+	}
+	return base
+}
+
+// captionImage draws caption text on a transparent canvas.
+func (c *compiler) captionImage(t PlanCaptions, content string) (*image.NRGBA, error) {
+	set := c.plan.Settings
+	canvas := image.NewNRGBA(image.Rect(0, 0, set.Width, set.Height))
+	if content == "" {
+		return canvas, nil
+	}
+	img, err := c.fonts.Draw(content, t.Style, set.Width, set.Height)
+	if err != nil {
+		return nil, err
+	}
+	w, h := img.Rect.Dx(), img.Rect.Dy()
+	x, y := (set.Width-w)/2, set.Height-h-set.Height/20
+	switch t.Position {
+	case "middle":
+		y = (set.Height - h) / 2
+	case "top":
+		y = set.Height / 20
+	}
+	draw.Draw(canvas, img.Rect.Add(image.Pt(x, y)), img, image.Point{}, draw.Src)
+	return canvas, nil
+}
+
+// subtitles adds selectable subtitle streams, returning output options.
+func (c *compiler) subtitles(ext string) []string {
+	codec := map[string]string{"mp4": "mov_text", "mov": "mov_text", "mkv": "srt", "webm": "webvtt"}[ext]
+	var out []string
+	i := 0
+	for _, t := range c.plan.Captions {
+		if t.Mode != project.CaptionsEmbed || codec == "" {
+			continue
+		}
+		// MP4 cannot store overlapping subtitles, so overlaps are stacked, as they
+		// are when burned in.
+		var cues []captions.Cue
+		ms := func(f int64) int64 {
+			return rational.Round(rational.Mul(rational.Seconds(f, c.plan.Settings.FrameRate), rational.Int(1000)))
+		}
+		var at int64
+		for _, seg := range t.segments(c.plan.Frames) {
+			if seg.text != "" {
+				cues = append(cues, captions.Cue{Start: ms(at), End: ms(at + seg.frames), Text: seg.text})
+			}
+			at += seg.frames
+		}
+		if len(cues) == 0 {
+			continue
+		}
+		c.inputs = append(c.inputs, ffmpeg.Input(c.file("srt", captions.Format(cues, "srt"), nil), "-f", "srt")...)
+		out = append(out, "-map", fmt.Sprintf("%d:0", c.nInputs), "-c:s", codec)
+		if t.Language != "" {
+			out = append(out, fmt.Sprintf("-metadata:s:s:%d", i), "language="+t.Language)
+		}
+		c.nInputs++
+		i++
+	}
+	return out
+}
+
 // videoEffect lowers catalogue effects that work on the source picture. Inputs
 // and outputs are planar RGBA.
 func videoEffect(typ string, num func(string) float64, str func(string) string, flag func(string) bool) []string {
@@ -565,7 +665,7 @@ func (c *compiler) video() string {
 		c.chain(base+placed, []string{"overlay=format=gbrp:eof_action=pass"}, out)
 		base = out
 	}
-	return base
+	return c.captions(base)
 }
 
 // tempo splits a speed into factors that keep atempo's quality range.
@@ -758,6 +858,9 @@ func encodeArgs(p *Plan, o Output, pr Preset, normalizeDb *float64) (*invocation
 		} else if pr.audioRate != "" {
 			enc = append(enc, "-b:a", pr.audioRate)
 		}
+	}
+	if pr.VideoEncoder != "" {
+		enc = append(enc, c.subtitles(strings.ToLower(strings.TrimPrefix(filepath.Ext(o.Path), ".")))...)
 	}
 	if c.err != nil {
 		return nil, c.err

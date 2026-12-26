@@ -1,13 +1,18 @@
 package engine
 
 import (
+	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/mcisback/montago-headless-video-editor/internal/captions"
 	"github.com/mcisback/montago-headless-video-editor/internal/effects"
 	"github.com/mcisback/montago-headless-video-editor/internal/errs"
 	"github.com/mcisback/montago-headless-video-editor/internal/project"
+	"github.com/mcisback/montago-headless-video-editor/internal/rational"
+	"github.com/mcisback/montago-headless-video-editor/internal/text"
 )
 
 // StyleArgs change a text style; absent fields keep their value.
@@ -122,6 +127,82 @@ type KeyframeCopyArgs struct {
 	To     string `json:"to" jsonschema:"clip to copy animation to; its keyframes of the same parameters are replaced"`
 	Param  string `json:"param,omitempty" jsonschema:"only this parameter"`
 	Offset string `json:"offset,omitempty" jsonschema:"shift the copied keyframes in time"`
+}
+
+type CaptionTrackResult struct {
+	Track string `json:"track"`
+	Cues  int    `json:"cues"`
+}
+
+type CaptionImportArgs struct {
+	Path     string `json:"path" jsonschema:"SRT or WebVTT file, UTF-8"`
+	ID       string `json:"id,omitempty" jsonschema:"caption track id; default caption_001, ..."`
+	Language string `json:"language,omitempty" jsonschema:"language code such as en or por"`
+	Offset   string `json:"offset,omitempty" jsonschema:"shift all cues, such as 2s or -500ms"`
+	Mode     string `json:"mode,omitempty" jsonschema:"burn (default) draws into the picture, embed adds a selectable stream, off renders nothing"`
+	Sequence string `json:"sequence,omitempty" jsonschema:"sequence id; default the first"`
+}
+
+type CaptionAddArgs struct {
+	Track    string `json:"track,omitempty" jsonschema:"caption track id; default the first, created if missing"`
+	Start    string `json:"start" jsonschema:"timeline position"`
+	End      string `json:"end" jsonschema:"timeline position, exclusive"`
+	Text     string `json:"text" jsonschema:"caption text"`
+	Sequence string `json:"sequence,omitempty" jsonschema:"sequence id; default the first"`
+}
+
+type CaptionUpdateArgs struct {
+	Cue   string  `json:"cue" jsonschema:"cue id"`
+	Start string  `json:"start,omitempty" jsonschema:"new start"`
+	End   string  `json:"end,omitempty" jsonschema:"new end"`
+	Text  *string `json:"text,omitempty" jsonschema:"new text"`
+}
+
+type CueArgs struct {
+	Cue string `json:"cue" jsonschema:"cue id"`
+}
+
+type CaptionStyleArgs struct {
+	Track    string  `json:"track" jsonschema:"caption track id"`
+	Mode     *string `json:"mode,omitempty" jsonschema:"burn, embed or off"`
+	Position *string `json:"position,omitempty" jsonschema:"bottom, middle or top"`
+	Language *string `json:"language,omitempty" jsonschema:"language code"`
+	StyleArgs
+}
+
+type CaptionTrackArgs struct {
+	Track string `json:"track" jsonschema:"caption track id"`
+}
+
+func findCaptions(p *project.Project, id string) (*project.Sequence, *project.CaptionTrack, error) {
+	for _, s := range p.Sequences {
+		for _, t := range s.Captions {
+			if t.ID == id || id == "" {
+				return s, t, nil
+			}
+		}
+	}
+	if id == "" {
+		return nil, nil, errs.New(errs.NotFound, "the project has no captions")
+	}
+	return nil, nil, errs.New(errs.NotFound, "no caption track %q", id)
+}
+
+func findCue(p *project.Project, id string) (*project.CaptionTrack, int, error) {
+	for _, s := range p.Sequences {
+		for _, t := range s.Captions {
+			for i, c := range t.Cues {
+				if c.ID == id {
+					return t, i, nil
+				}
+			}
+		}
+	}
+	return nil, 0, errs.New(errs.NotFound, "no cue %q", id)
+}
+
+func sortCues(t *project.CaptionTrack) {
+	slices.SortStableFunc(t.Cues, func(a, b *project.Cue) int { return int(a.StartFrames - b.StartFrames) })
 }
 
 // animated finds the effect of a clip that owns a parameter.
@@ -316,4 +397,215 @@ func init() {
 		return e.views([]*project.Clip{dst}, nil)
 	})
 
+	define("caption_import", "Import captions from an SRT or WebVTT file as a new caption track.", func(e *edit, a CaptionImportArgs) (CaptionTrackResult, error) {
+		var none CaptionTrackResult
+		s, err := e.Sequence(a.Sequence)
+		if err != nil {
+			return none, err
+		}
+		abs, err := e.eng.Path(a.Path)
+		if err != nil {
+			return none, err
+		}
+		st, err := os.Stat(abs)
+		if err != nil || !st.Mode().IsRegular() {
+			return none, errs.New(errs.NotFound, "caption file %s does not exist", abs)
+		}
+		if st.Size() > 16<<20 {
+			return none, errs.New(errs.Media, "caption file %s is larger than 16 MiB", abs)
+		}
+		data, err := os.ReadFile(abs)
+		if err != nil {
+			return none, err
+		}
+		cues, err := captions.Parse(data)
+		if err != nil {
+			return none, err
+		}
+		var offset int64
+		if a.Offset != "" {
+			if offset, err = e.frames(a.Offset); err != nil {
+				return none, err
+			}
+		}
+		t := &project.CaptionTrack{ID: a.ID, Language: a.Language, Mode: a.Mode, Cues: []*project.Cue{}}
+		if t.ID == "" {
+			t.ID = e.P.NewID("caption", nil)
+		}
+		fps := e.P.Settings.FrameRate.Rat()
+		frame := func(ms int64) int64 {
+			return rational.Round(rational.Mul(rational.Quo(rational.Int(ms), rational.Int(1000)), fps)) + offset
+		}
+		reserved := map[string]bool{}
+		dropped := 0
+		for _, c := range cues {
+			q := &project.Cue{StartFrames: max(0, frame(c.Start)), EndFrames: frame(c.End), Text: c.Text}
+			if q.EndFrames <= 0 {
+				dropped++
+				continue
+			}
+			q.EndFrames = max(q.EndFrames, q.StartFrames+1)
+			if err := e.checkText(q.Text, nil); err != nil {
+				if t.Mode != project.CaptionsEmbed && len(reserved) == 0 || errs.From(err).Code == errs.Internal {
+					e.Warnings = append(e.Warnings, "captions cannot be burned in with the built-in font: "+err.Error())
+					reserved[""] = true // warn once
+				}
+			}
+			q.ID = e.P.NewID("cue", reserved)
+			reserved[q.ID] = true
+			t.Cues = append(t.Cues, q)
+		}
+		if dropped > 0 {
+			e.Warnings = append(e.Warnings, "captions before the start of the timeline were dropped")
+		}
+		sortCues(t)
+		s.Captions = append(s.Captions, t)
+		return CaptionTrackResult{t.ID, len(t.Cues)}, nil
+	})
+	define("caption_add", "Add a caption.", func(e *edit, a CaptionAddArgs) (*project.Cue, error) {
+		s, err := e.Sequence(a.Sequence)
+		if err != nil {
+			return nil, err
+		}
+		q := &project.Cue{ID: e.P.NewID("cue", nil), Text: a.Text}
+		if q.StartFrames, err = e.frames(a.Start); err != nil {
+			return nil, err
+		}
+		if q.EndFrames, err = e.frames(a.End); err != nil {
+			return nil, err
+		}
+		var t *project.CaptionTrack
+		if a.Track != "" {
+			if _, t, err = findCaptions(e.P, a.Track); err != nil {
+				return nil, err
+			}
+		} else if len(s.Captions) > 0 {
+			t = s.Captions[0]
+		} else {
+			t = &project.CaptionTrack{ID: e.P.NewID("caption", nil), Cues: []*project.Cue{}}
+			s.Captions = append(s.Captions, t)
+		}
+		if t.Mode == "" || t.Mode == project.CaptionsBurn {
+			if err := e.checkText(q.Text, t.Style); err != nil {
+				return nil, err
+			}
+		}
+		t.Cues = append(t.Cues, q)
+		sortCues(t)
+		return q, nil
+	})
+	define("caption_update", "Change a caption's text or timing.", func(e *edit, a CaptionUpdateArgs) (*project.Cue, error) {
+		t, i, err := findCue(e.P, a.Cue)
+		if err != nil {
+			return nil, err
+		}
+		q := t.Cues[i]
+		start, err := e.optional(a.Start)
+		if err != nil {
+			return nil, err
+		}
+		end, err := e.optional(a.End)
+		if err != nil {
+			return nil, err
+		}
+		set(&q.StartFrames, start)
+		set(&q.EndFrames, end)
+		set(&q.Text, a.Text)
+		if t.Mode == "" || t.Mode == project.CaptionsBurn {
+			if err := e.checkText(q.Text, t.Style); err != nil {
+				return nil, err
+			}
+		}
+		sortCues(t)
+		return q, nil
+	})
+	define("caption_remove", "Remove a caption.", func(e *edit, a CueArgs) (IDResult, error) {
+		t, i, err := findCue(e.P, a.Cue)
+		if err != nil {
+			return IDResult{}, err
+		}
+		t.Cues = slices.Delete(t.Cues, i, i+1)
+		return IDResult{a.Cue}, nil
+	})
+	define("caption_style", "Change how a caption track looks and is rendered. The first style change starts from the default look.", func(e *edit, a CaptionStyleArgs) (CaptionTrackResult, error) {
+		_, t, err := findCaptions(e.P, a.Track)
+		if err != nil {
+			return CaptionTrackResult{}, err
+		}
+		set(&t.Mode, a.Mode)
+		set(&t.Position, a.Position)
+		set(&t.Language, a.Language)
+		if !a.StyleArgs.empty() {
+			if t.Style == nil {
+				st := text.CaptionStyle(e.P.Settings.Height)
+				t.Style = &st
+			}
+			if err := e.applyStyle(t.Style, a.StyleArgs); err != nil {
+				return CaptionTrackResult{}, err
+			}
+		}
+		if t.Mode == "" || t.Mode == project.CaptionsBurn {
+			for _, q := range t.Cues {
+				if err := e.checkText(q.Text, t.Style); err != nil {
+					return CaptionTrackResult{}, err
+				}
+			}
+		}
+		return CaptionTrackResult{t.ID, len(t.Cues)}, nil
+	})
+	define("caption_track_remove", "Remove a caption track.", func(e *edit, a CaptionTrackArgs) (IDResult, error) {
+		s, t, err := findCaptions(e.P, a.Track)
+		if err != nil {
+			return IDResult{}, err
+		}
+		s.Captions = slices.DeleteFunc(s.Captions, func(x *project.CaptionTrack) bool { return x == t })
+		return IDResult{t.ID}, nil
+	})
+}
+
+// Captions returns a caption track; an empty id means the first.
+func (e *Engine) Captions(path, track string) (*project.CaptionTrack, error) {
+	p, _, err := e.Load(path)
+	if err != nil {
+		return nil, err
+	}
+	_, t, err := findCaptions(p, track)
+	return t, err
+}
+
+// ExportResult reports a written caption file.
+type ExportResult struct {
+	Path string `json:"path"`
+	Cues int    `json:"cues"`
+}
+
+// ExportCaptions writes a caption track as .srt or .vtt.
+func (e *Engine) ExportCaptions(_ context.Context, path, track, output string, overwrite bool) (*ExportResult, error) {
+	p, _, err := e.Load(path)
+	if err != nil {
+		return nil, err
+	}
+	_, t, err := findCaptions(p, track)
+	if err != nil {
+		return nil, err
+	}
+	format := strings.ToLower(strings.TrimPrefix(filepath.Ext(output), "."))
+	if format != "srt" && format != "vtt" {
+		return nil, errs.New(errs.Usage, "captions are written as .srt or .vtt, not %q", output)
+	}
+	abs, err := e.Path(output)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Lstat(abs); err == nil && !overwrite {
+		return nil, errs.New(errs.Conflict, "%s already exists", abs).WithHint("set overwrite to replace it")
+	}
+	ms := func(f int64) int64 {
+		return rational.Round(rational.Mul(rational.Seconds(f, p.Settings.FrameRate), rational.Int(1000)))
+	}
+	var cues []captions.Cue
+	for _, c := range t.Cues {
+		cues = append(cues, captions.Cue{Start: ms(c.StartFrames), End: ms(c.EndFrames), Text: c.Text})
+	}
+	return &ExportResult{abs, len(cues)}, project.WriteAtomic(abs, captions.Format(cues, format))
 }

@@ -110,6 +110,13 @@ func (o Output) Check(t *ffmpeg.Tools, p *Plan) (Preset, error) {
 	if _, err := os.Stat(o.Path); err == nil && !o.Overwrite {
 		return pr, errs.New(errs.Conflict, "%s already exists", o.Path).WithHint("set overwrite to replace it")
 	}
+	if pr.VideoEncoder != "" && !slices.Contains([]string{"mp4", "mov", "mkv", "webm"}, ext) && ext != "png" {
+		for _, c := range p.Captions {
+			if c.Mode == project.CaptionsEmbed {
+				return pr, errs.New(errs.Unsupported, ".%s files cannot hold caption track %s", ext, c.Track).WithHint("set the track to burn or off")
+			}
+		}
+	}
 	return pr, nil
 }
 

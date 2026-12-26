@@ -1,4 +1,4 @@
-// Package text lays out and rasterizes titles without FFmpeg,
+// Package text lays out and rasterizes titles and captions without FFmpeg,
 // whose text filters are missing from common builds.
 package text
 
@@ -92,6 +92,11 @@ func withDefaults(s Style, canvasH int) Style {
 		s.Color = "#ffffff"
 	}
 	return s
+}
+
+// CaptionStyle is the default look of burned-in captions.
+func CaptionStyle(canvasH int) Style {
+	return Style{Size: float64(canvasH) / 20, Color: "#ffffff", OutlineColor: "#000000", OutlineWidth: max(1, math.Round(float64(canvasH)/360)), MaxWidth: 0.8}
 }
 
 func parseColor(s string) color.NRGBA {

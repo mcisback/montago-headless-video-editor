@@ -29,6 +29,14 @@ type SequenceView struct {
 	Gaps     []timeline.Gap    `json:"gaps"`
 	Markers  []*project.Marker `json:"markers,omitempty"`
 	Master   *project.Master   `json:"master,omitempty"`
+	Captions []CaptionView     `json:"captions,omitempty"`
+}
+
+type CaptionView struct {
+	ID       string `json:"id"`
+	Language string `json:"language,omitempty"`
+	Mode     string `json:"mode"`
+	Cues     int    `json:"cues"`
 }
 
 // Timeline describes a sequence; an empty id means the first.
@@ -46,6 +54,13 @@ func (e *Engine) Timeline(path, id string) (*SequenceView, error) {
 	secs, _ := rational.Seconds(d, fps).Float64()
 	v := &SequenceView{ID: s.ID, Frames: d, Seconds: secs, Timecode: rational.Timecode(d, fps), FPS: fps,
 		Tracks: []TrackView{}, Gaps: timeline.Gaps(s), Markers: s.Markers, Master: s.Master}
+	for _, t := range s.Captions {
+		cv := CaptionView{t.ID, t.Language, t.Mode, len(t.Cues)}
+		if cv.Mode == "" {
+			cv.Mode = project.CaptionsBurn
+		}
+		v.Captions = append(v.Captions, cv)
+	}
 	for _, t := range s.Tracks {
 		tv := TrackView{ID: t.ID, Type: t.Type, Name: t.Name, Locked: t.Locked, Hidden: t.Hidden, Muted: t.Muted,
 			Solo: t.Solo, GainDb: t.GainDb, Clips: []ClipView{}, Transitions: t.Transitions}

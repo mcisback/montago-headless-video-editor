@@ -87,6 +87,16 @@ func (p *Project) Problems() []string {
 		return out
 	}
 	for _, s := range p.Sequences {
+		for _, t := range s.Captions {
+			for i, c := range t.Cues {
+				if c.EndFrames <= c.StartFrames {
+					add("caption %s: cue %s ends before it starts", t.ID, c.ID)
+				}
+				if i > 0 && c.StartFrames < t.Cues[i-1].StartFrames {
+					add("caption %s: cue %s is out of order", t.ID, c.ID)
+				}
+			}
+		}
 		tracks := map[string]bool{}
 		for _, t := range s.Tracks {
 			if tracks[t.ID] {

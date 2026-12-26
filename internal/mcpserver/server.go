@@ -309,6 +309,21 @@ func (s *server) addTools() {
 	tool(s, "effect_list", "List effects and transitions with their parameters.", true, func(context.Context, struct{}) (any, error) {
 		return map[string]any{"effects": effects.List(), "transitions": effects.Transitions()}, nil
 	})
+	type captionArgs struct {
+		projectArg
+		Track string `json:"track,omitempty" jsonschema:"caption track id; default the first"`
+	}
+	tool(s, "caption_list", "Show the captions of a track with their ids and timing.", true, func(_ context.Context, a captionArgs) (any, error) {
+		return s.eng.Captions(a.Project, a.Track)
+	})
+	type exportArgs struct {
+		captionArgs
+		Output    string `json:"output" jsonschema:".srt or .vtt file to write, in the workspace"`
+		Overwrite bool   `json:"overwrite,omitempty" jsonschema:"replace an existing file"`
+	}
+	tool(s, "caption_export", "Write a caption track to a subtitle file.", false, func(ctx context.Context, a exportArgs) (any, error) {
+		return s.eng.ExportCaptions(ctx, a.Project, a.Track, a.Output, a.Overwrite)
+	})
 	type inspectArgs struct {
 		Path string `json:"path" jsonschema:"media file in the workspace"`
 	}
@@ -457,6 +472,9 @@ func (s *server) addPrompts() {
 	add("vertical_video", "Make a vertical version of landscape footage",
 		"Turn landscape footage into a 1080x1920 video. Create a 1080x1920 project. Add the footage on V1 with transform fit cover and a blur, and again on V2 with transform fit contain, or only on V1 with fit cover and an x offset if the subject stays in one place. Look at frames to choose."+finish,
 		arg("source", "footage in the workspace"), arg("output", "file to render"))
+	add("add_subtitles", "Add subtitles to a video",
+		"Add subtitles to a video. If a subtitle file exists, use caption_import. Otherwise ask for a transcript: there is no transcription yet, so do not invent what is said. With a transcript, place each sentence with caption_add, using media_analyze silence ranges to find where speech starts and stops. Keep captions to two lines and 1-6 s. Adjust the look with caption_style."+finish,
+		arg("source", "video in the workspace"), arg("subtitles", "SRT or WebVTT file, or a transcript"), arg("output", "file to render"))
 	add("social_video", "Cut a short social media video",
 		"Make a short, fast-paced video. Analyse the footage for scenes, choose the strongest moments, put the best first, and keep clips to 1-4 s. Join with hard cuts, and at most a few short transitions. Put music on its own track at a lower gain with an audio-fade out, and normalize to -14 LUFS."+finish,
 		arg("sources", "footage and music in the workspace"), arg("seconds", "target length"), arg("output", "file to render"))

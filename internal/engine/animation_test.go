@@ -1,12 +1,18 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mcisback/montago-headless-video-editor/internal/effects"
+	"github.com/mcisback/montago-headless-video-editor/internal/render"
 )
 
 // column finds the first and last column of a row brighter than a threshold.
@@ -162,7 +168,7 @@ func TestAnimatedGain(t *testing.T) {
 	}
 }
 
-func TestTitles(t *testing.T) {
+func TestTitlesAndCaptions(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "30000/1001")
 	r.color("blue.mkv", "0x0000ff", 4)
@@ -190,6 +196,40 @@ func TestTitles(t *testing.T) {
 		t.Error("the title is not in the upper half")
 	}
 
+	os.WriteFile(filepath.Join(r.dir, "s.srt"), []byte("1\n00:00:00,500 --> 00:00:01,000\nFirst\n\n2\n00:00:01,000 --> 00:00:02,000\nSecond line\n\n3\n00:00:01,500 --> 00:00:01,800\nOverlap\n"), 0o644)
+	r.do("clip_remove", ClipRemoveArgs{Clip: "t"})
+	r.do("caption_import", CaptionImportArgs{Path: "s.srt", Language: "eng"})
+	size = 24
+	r.do("caption_style", CaptionStyleArgs{Track: "caption_001", StyleArgs: StyleArgs{Size: &size}})
+	f = r.rgb(r.render("", ""))
+	visible := func(f []byte) bool { return bright(f, 90, th) > 50 }
+	for i := range f {
+		if want := i >= 15 && i < 60; visible(f[i]) != want {
+			t.Errorf("frame %d: caption visible %v, want %v", i, !want, want)
+		}
+	}
+	if bytes.Equal(f[29], f[30]) || !bytes.Equal(f[30], f[44]) || bytes.Equal(f[44], f[45]) || !bytes.Equal(f[54], f[59]) {
+		t.Error("caption changes are not on their frames")
+	}
+	for i, g := range r.rgb(r.render("20f", "50f")) {
+		if !bytes.Equal(g, f[20+i]) {
+			t.Fatalf("range frame %d differs", i)
+		}
+	}
+
+	mode := "embed"
+	r.do("caption_style", CaptionStyleArgs{Track: "caption_001", Mode: &mode})
+	for _, ext := range []string{"mp4", "mkv"} {
+		res, err := r.eng.Render(context.Background(), RenderRequest{From: "20f", Output: render.Output{Path: "sub." + ext}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, _ := exec.Command("ffprobe", "-v", "error", "-select_streams", "s", "-show_entries", "stream=codec_name:stream_tags=language", "-of", "csv=p=0", res.Path).Output()
+		srt := string(r.ffmpeg("-i", res.Path, "-map", "0:s", "-f", "srt", "-"))
+		if !strings.Contains(string(out), "eng") || !strings.Contains(srt, "00:00:00,334 --> 00:00:00,834\nSecond line\n") || !strings.Contains(srt, "00:00:01,134 --> 00:00:01,335\nSecond line\n") {
+			t.Errorf("%s: %s %s", ext, out, srt)
+		}
+	}
 	for _, bad := range []string{"שלום", "漢字"} {
 		c, _ := NewCall("title_add", TitleAddArgs{Text: bad, Track: "V2"})
 		if _, err := r.eng.Apply(context.Background(), "", []Call{c}, false); err == nil {

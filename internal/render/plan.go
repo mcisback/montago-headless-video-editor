@@ -3,12 +3,15 @@
 package render
 
 import (
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/mcisback/montago-headless-video-editor/internal/effects"
 	"github.com/mcisback/montago-headless-video-editor/internal/errs"
 	"github.com/mcisback/montago-headless-video-editor/internal/project"
 	"github.com/mcisback/montago-headless-video-editor/internal/rational"
+	"github.com/mcisback/montago-headless-video-editor/internal/text"
 )
 
 // Plan is the deterministic render graph of a sequence range:
@@ -28,6 +31,78 @@ type Plan struct {
 	GainDb   float64           `json:"masterGainDb"`
 	Loudness *project.Loudness `json:"loudness,omitempty"`
 	Warnings []string          `json:"warnings"`
+	Captions []PlanCaptions    `json:"captions,omitempty"`
+}
+
+// PlanCaptions is a caption track with times relative to the rendered range.
+type PlanCaptions struct {
+	Track    string            `json:"track"`
+	Mode     string            `json:"mode"`
+	Language string            `json:"language,omitempty"`
+	Position string            `json:"position,omitempty"`
+	Style    project.TextStyle `json:"style"`
+	Cues     []project.Cue     `json:"cues"`
+}
+
+type segment struct {
+	frames int64
+	text   string
+}
+
+// segments cuts [0, total) wherever the visible text changes. Overlapping cues
+// are stacked in order.
+func (t PlanCaptions) segments(total int64) []segment {
+	cuts := []int64{0, total}
+	for _, c := range t.Cues {
+		cuts = append(cuts, c.StartFrames, c.EndFrames)
+	}
+	slices.Sort(cuts)
+	cuts = slices.Compact(cuts)
+	var out []segment
+	var active []project.Cue
+	next := 0
+	for i, at := range cuts[:len(cuts)-1] {
+		active = slices.DeleteFunc(active, func(c project.Cue) bool { return c.EndFrames <= at })
+		for ; next < len(t.Cues) && t.Cues[next].StartFrames <= at; next++ {
+			active = append(active, t.Cues[next])
+		}
+		var lines []string
+		for _, c := range active {
+			lines = append(lines, c.Text)
+		}
+		out = append(out, segment{cuts[i+1] - at, strings.Join(lines, "\n")})
+	}
+	return out
+}
+
+func planCaptions(plan *Plan, seq *project.Sequence, r Range, resolve func(string) (string, error)) error {
+	for _, t := range seq.Captions {
+		if t.Mode == project.CaptionsOff {
+			continue
+		}
+		pc := PlanCaptions{Track: t.ID, Mode: t.Mode, Language: t.Language, Position: t.Position, Style: text.CaptionStyle(plan.Settings.Height)}
+		if pc.Mode == "" {
+			pc.Mode = project.CaptionsBurn
+		}
+		if t.Style != nil {
+			pc.Style = *t.Style
+		}
+		if pc.Style.Font != "" {
+			var err error
+			if pc.Style.Font, err = resolve(pc.Style.Font); err != nil {
+				return err
+			}
+		}
+		for _, c := range t.Cues {
+			if c.StartFrames < r.To && c.EndFrames > r.From {
+				pc.Cues = append(pc.Cues, project.Cue{ID: c.ID, StartFrames: max(0, c.StartFrames-r.From), EndFrames: min(r.To, c.EndFrames) - r.From, Text: c.Text})
+			}
+		}
+		if len(pc.Cues) > 0 {
+			plan.Captions = append(plan.Captions, pc)
+		}
+	}
+	return nil
 }
 
 type PlanAsset struct {
@@ -125,6 +200,9 @@ func BuildPlan(p *project.Project, seq *project.Sequence, r Range, resolve func(
 		} else {
 			planAudio(plan, t, joins, r)
 		}
+	}
+	if err := planCaptions(plan, seq, r, resolve); err != nil {
+		return nil, err
 	}
 	for _, l := range plan.Layers {
 		for i, c := range l.Clips {
