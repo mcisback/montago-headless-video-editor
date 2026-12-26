@@ -91,8 +91,13 @@ func (s Store) Load() (*Project, error) {
 
 // lock serializes writers across processes.
 func (s Store) lock() (func(), error) {
-	path := filepath.Join(s.StateDir(), "lock")
-	if err := os.MkdirAll(s.StateDir(), 0o755); err != nil {
+	return Lock(filepath.Join(s.StateDir(), "lock"), "project")
+}
+
+// Lock takes the lock file at path, waiting a while for another process to release
+// it. The name of what it protects is used in the error.
+func Lock(path, what string) (func(), error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
@@ -111,7 +116,7 @@ func (s Store) lock() (func(), error) {
 			continue
 		}
 		if time.Now().After(deadline) {
-			return nil, errs.New(errs.Conflict, "project is locked by another process").
+			return nil, errs.New(errs.Conflict, "the %s is locked by another process", what).
 				WithHint("if no other montago process is running, delete %s", path)
 		}
 	}
