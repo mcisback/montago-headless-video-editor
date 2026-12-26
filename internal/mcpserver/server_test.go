@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -132,7 +133,7 @@ func TestInMemory(t *testing.T) {
 		t.Errorf("frame: %v %v", info, r.IsError)
 	}
 	c.fails("forbidden", "media_inspect", obj{"path": "../../etc/passwd"})
-	c.fails("forbidden", "render_start", obj{"output": "/tmp/montago-escape.mp4"})
+	c.fails("forbidden", "render_start", obj{"output": filepath.Join(t.TempDir(), "escape.mp4")})
 	c.fails("usage", "clip_split", obj{"clip": "one"})
 	c.fails("usage", "clip_split", obj{"clip": "one", "at": "10f", "bogus": 1})
 	c.fails("not_found", "clip_split", obj{"clip": "nope", "at": "10f"})
@@ -216,6 +217,9 @@ func TestStdioProcess(t *testing.T) {
 	t.Parallel()
 	dir, _ := workspace(t)
 	bin := filepath.Join(t.TempDir(), "montago")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
 	if b, err := exec.Command("go", "build", "-o", bin, "github.com/mcisback/montago-headless-video-editor/cmd/montago").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, b)
 	}
