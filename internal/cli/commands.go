@@ -138,7 +138,7 @@ func (a *app) mediaCmd() *cobra.Command {
 				return err
 			}
 			return a.emit(map[string]any{"type": typ, "media": info}, func(w io.Writer) { fmt.Fprintf(w, "%s: %s\n", typ, describeMedia(info)) })
-		}), analyze)
+		}), analyze, a.sheetCmd(true))
 }
 
 func (a *app) timelineCmd() *cobra.Command {
@@ -164,7 +164,7 @@ func (a *app) timelineCmd() *cobra.Command {
 		})
 	})
 	inspect.Flags().StringVar(&seq, "sequence", "", "sequence id (default the first)")
-	return a.group("timeline", "Create and inspect sequences", a.op("create id", "sequence_create"), inspect,
+	return a.group("timeline", "Create and inspect sequences", a.op("create id", "sequence_create"), inspect, a.sheetCmd(false),
 		a.op("remove-ranges ranges...", "timeline_remove_ranges"), a.op("remove-silence", "timeline_remove_silence"))
 }
 

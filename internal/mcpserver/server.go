@@ -334,6 +334,30 @@ func (s *server) addTools() {
 	tool(s, "media_analyze", "Detect silence, loudness, scene cuts, black and frozen picture. Frames can be used directly as source in and out points.", true, func(ctx context.Context, a analyzeArgs) (any, error) {
 		return s.eng.Analyze(ctx, a.Project, a.Asset, media.AnalyzeOptions{Kinds: a.Kinds, SilenceDb: a.SilenceDb, MinSeconds: a.MinSeconds, SceneScore: a.SceneScore})
 	})
+	type sheetArgs struct {
+		sequenceArgs
+		Asset     string   `json:"asset,omitempty" jsonschema:"asset id, asset name or file, to see a source; default the edited timeline"`
+		At        []string `json:"at,omitempty" jsonschema:"exact positions, instead of a range"`
+		From      string   `json:"from,omitempty" jsonschema:"start of the range"`
+		To        string   `json:"to,omitempty" jsonschema:"end of the range, exclusive"`
+		Count     int      `json:"count,omitempty" jsonschema:"frames, evenly spread, at most 48; default 12"`
+		Shots     bool     `json:"shots,omitempty" jsonschema:"one frame from the middle of every shot, instead of a count"`
+		Columns   int      `json:"columns,omitempty" jsonschema:"pictures in a row; default 4"`
+		Width     int      `json:"width,omitempty" jsonschema:"width of each picture; default 320"`
+		Output    string   `json:"output,omitempty" jsonschema:"also save the sheet here, .jpg or .png, in the workspace"`
+		FramesDir string   `json:"framesDir,omitempty" jsonschema:"also save each picture as PNG in this directory of the workspace"`
+		Overwrite bool     `json:"overwrite,omitempty" jsonschema:"replace existing files"`
+	}
+	tool(s, "contact_sheet", "See many frames at once: one image of numbered frames with timecodes, from the edited timeline or from a source, and a list saying which frame and clips each shows.", false, func(ctx context.Context, a sheetArgs) (any, error) {
+		r, err := s.eng.ContactSheet(ctx, engine.SheetRequest{Project: a.Project, Sequence: a.Sequence, Asset: a.Asset, At: a.At, From: a.From, To: a.To, Count: a.Count,
+			Shots: a.Shots, Columns: a.Columns, Width: a.Width, Output: a.Output, Dir: a.FramesDir, Overwrite: a.Overwrite})
+		if err != nil {
+			return nil, err
+		}
+		res := reply(r)
+		res.Content = append(res.Content, &mcp.ImageContent{Data: r.JPEG, MIMEType: "image/jpeg"})
+		return res, nil
+	})
 	tool(s, "transaction_apply", "Apply several editing operations as one revision: all succeed or nothing changes.", false, func(ctx context.Context, a transactionArgs) (any, error) {
 		calls := make([]engine.Call, len(a.Operations))
 		for i, o := range a.Operations {

@@ -115,6 +115,12 @@ func TestSpecificationWorkflow(t *testing.T) {
 	fails(t, dir, 5, "conflict", "render", "--output", "final.mp4")
 	fails(t, dir, 5, "conflict", "render", "--output", "footage.mp4", "--overwrite")
 
+	ok(t, dir, "timeline", "contact-sheet", "--shots", "--output", "sheet.jpg")
+	ok(t, dir, "media", "contact-sheet", "footage.mp4", "--at", "1s,2s", "--frames-dir", "frames", "--output", "source.png")
+	if _, err := os.Stat(filepath.Join(dir, "frames", "frame_000060.png")); err != nil {
+		t.Error(err)
+	}
+	fails(t, dir, 5, "conflict", "timeline", "contact-sheet", "--output", "sheet.jpg")
 	ok(t, dir, "timeline", "remove-ranges", "0-10s", "--dry-run")
 	ok(t, dir, "timeline", "remove-ranges", "0-5s", "5s-10s", "--keep-tracks", "A1")
 	json.Unmarshal(ok(t, dir, "timeline", "inspect"), &v)

@@ -54,6 +54,8 @@ type (
 	RemoveSilence = engine.RemoveSilenceArgs
 	Removed       = engine.RemovedResult
 
+	ContactSheet = engine.SheetResult
+
 	Analysis       = media.Analysis
 	AnalyzeOptions = media.AnalyzeOptions
 	Plan           = render.Plan
@@ -229,6 +231,24 @@ func (p *Project) RemoveRanges(ctx context.Context, a RemoveRanges) (Removed, er
 }
 func (p *Project) RemoveSilence(ctx context.Context, a RemoveSilence) (Removed, error) {
 	return one[Removed](ctx, p, "timeline_remove_silence", a)
+}
+
+// ContactSheetOptions selects frames of a sequence or, with Asset, of a source.
+type ContactSheetOptions struct {
+	Asset, Sequence string
+	At              []string
+	From, To        string
+	Count           int
+	Shots           bool
+	Columns, Width  int
+	Output          string // optional; the image is also returned in JPEG
+	FramesDir       string
+	Overwrite       bool
+}
+
+func (p *Project) ContactSheet(ctx context.Context, o ContactSheetOptions) (*ContactSheet, error) {
+	return p.eng.ContactSheet(ctx, engine.SheetRequest{Project: p.path, Sequence: o.Sequence, Asset: o.Asset, At: o.At, From: o.From, To: o.To, Count: o.Count,
+		Shots: o.Shots, Columns: o.Columns, Width: o.Width, Output: o.Output, Dir: o.FramesDir, Overwrite: o.Overwrite})
 }
 
 // RenderOptions selects a range and output. From and To are times such as "2s".

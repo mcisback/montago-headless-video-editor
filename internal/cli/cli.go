@@ -27,7 +27,7 @@ type app struct {
 // planned names commands from the roadmap, so that using one gives a clear
 // "unsupported" error instead of "unknown command".
 var planned = map[string]string{
-	"media proxy": "Phase 4", "media thumbnail": "Phase 4", "media waveform": "Phase 4",
+	"media proxy": "Phase 4", "media waveform": "Phase 4",
 	"audio duck": "Phase 4", "timeline import": "Phase 5", "timeline export": "Phase 5", "plugin": "Phase 5", "ai": "Phase 6", "workflow": "Phase 6",
 }
 
