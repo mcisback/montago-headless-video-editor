@@ -58,6 +58,11 @@ same kind of edit from Go.
 
 The server can only read and write inside the workspace. See [docs/mcp.md](docs/mcp.md).
 
+For agents that use a shell, this repository ships a [skill](skills/montago/SKILL.md)
+that teaches them the `montago` command. To use it in all your projects, copy the
+`skills/montago` folder into your agent's global skills folder, such as
+`~/.claude/skills/` for Claude Code. The `montago` command must be on your `PATH`.
+
 ## Go SDK
 
 ```go
