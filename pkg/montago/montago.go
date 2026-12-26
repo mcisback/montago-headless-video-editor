@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/mcisback/montago-headless-video-editor/internal/actor"
 	"github.com/mcisback/montago-headless-video-editor/internal/effects"
 	"github.com/mcisback/montago-headless-video-editor/internal/engine"
 	"github.com/mcisback/montago-headless-video-editor/internal/errs"
@@ -61,6 +62,16 @@ type (
 	ContactSheet     = engine.SheetResult
 	CheckReport      = engine.CheckReport
 	Finding          = engine.Finding
+
+	Actor        = engine.ActorView
+	ActorAdd     = engine.ActorAdd
+	ActorChanges = engine.ActorChanges
+	Picture      = engine.PictureRequest
+	Voice        = actor.Voice
+	SpeakRequest = engine.SpeakRequest
+	SpeechPlan   = engine.SpeechPlan
+	SpeakResult  = engine.SpeakResult
+	ProviderList = engine.ProviderList
 
 	Analysis       = media.Analysis
 	AnalyzeOptions = media.AnalyzeOptions
@@ -300,6 +311,67 @@ type CheckOptions struct{ Sequence, From, To, File string }
 func (p *Project) Check(ctx context.Context, o CheckOptions) (*CheckReport, error) {
 	return p.eng.Check(ctx, engine.CheckRequest{Project: p.path, Sequence: o.Sequence, From: o.From, To: o.To, File: o.File})
 }
+
+// AddActor registers an actor from a picture, in the project's library unless the
+// scope is "user".
+func (p *Project) AddActor(a ActorAdd) (*Actor, error) {
+	a.Project = p.path
+	return p.eng.AddActor(a)
+}
+
+func (p *Project) actor(name string) engine.ActorQuery {
+	return engine.ActorQuery{Project: p.path, Actor: name}
+}
+
+// Actors lists the project's and the user's actors.
+func (p *Project) Actors() ([]*Actor, error) {
+	l, err := p.eng.Actors(p.path, "")
+	if err != nil {
+		return nil, err
+	}
+	return l.Actors, nil
+}
+
+// Actor finds an actor by id or name, in the project and then in the user's library.
+func (p *Project) Actor(name string) (*Actor, error) { return p.eng.Actor(p.actor(name)) }
+
+func (p *Project) UpdateActor(name string, c ActorChanges) (*Actor, error) {
+	return p.eng.UpdateActor(p.actor(name), c)
+}
+
+// AddReference adds a picture to an actor; primary makes it the one animated by
+// default.
+func (p *Project) AddReference(name string, r Picture, primary bool) (*Actor, error) {
+	return p.eng.AddReference(p.actor(name), r, primary)
+}
+
+// SetVoice sets who speaks for an actor; nil removes the voice.
+func (p *Project) SetVoice(name string, v *Voice) (*Actor, error) {
+	return p.eng.SetVoice(p.actor(name), v)
+}
+
+// RemoveActor deletes an actor with all versions and pictures.
+func (p *Project) RemoveActor(name string) error {
+	_, err := p.eng.RemoveActor(p.actor(name))
+	return err
+}
+
+// PlanSpeech checks a request and tells which providers it would use and what it
+// would send, without generating.
+func (p *Project) PlanSpeech(ctx context.Context, r SpeakRequest) (*SpeechPlan, error) {
+	r.Project = p.path
+	return p.eng.PlanSpeech(ctx, r)
+}
+
+// Speak generates footage of an actor speaking and adds it to the catalogue. It
+// blocks until the footage is complete or ctx is canceled.
+func (p *Project) Speak(ctx context.Context, r SpeakRequest, progress func(Progress)) (*SpeakResult, error) {
+	r.Project = p.path
+	return p.eng.Speak(ctx, r, progress)
+}
+
+// Providers lists what can generate speech and footage on this computer.
+func (p *Project) Providers() (*ProviderList, error) { return p.eng.ListProviders(p.path) }
 
 // RenderOptions selects a range and output. From and To are times such as "2s".
 type RenderOptions struct {

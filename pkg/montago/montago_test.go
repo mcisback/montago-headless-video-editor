@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/mcisback/montago-headless-video-editor/internal/actor/actortest"
 	"github.com/mcisback/montago-headless-video-editor/pkg/montago"
 )
 
@@ -53,5 +54,37 @@ func TestSDK(t *testing.T) {
 	var e *montago.Error
 	if _, err := p.AddEffect(ctx, montago.EffectAdd{Clip: "nope", Type: "blur"}); !errors.As(err, &e) || e.Code != montago.ErrNotFound {
 		t.Fatalf("%v", err)
+	}
+}
+
+func TestSDKActors(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed") // TestSDK requires it in CI
+	}
+	t.Setenv("MONTAGO_HOME", t.TempDir())
+	dir, ctx := t.TempDir(), context.Background()
+	actortest.Files(t, dir)
+	p, err := montago.NewProject(montago.ProjectOptions{Path: dir, Name: "Demo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := p.AddActor(montago.ActorAdd{Picture: montago.Picture{File: filepath.Join(dir, "robot.png")},
+		ActorChanges: montago.ActorChanges{Name: "Robo", FaceType: "other", Likeness: "fictional"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.AddReference("Robo", montago.Picture{File: filepath.Join(dir, "robot_open.png"), Role: "mouth_open"}, false); err != nil {
+		t.Fatal(err)
+	}
+	var last montago.Progress
+	r, err := p.Speak(ctx, montago.SpeakRequest{Actor: a.ID, Audio: filepath.Join(dir, "voice.wav")}, func(x montago.Progress) { last = x })
+	if err != nil || r.Asset.Generated.Actor.Name != "Robo" || last.Percent != 100 {
+		t.Fatalf("%+v %+v %v", r, last, err)
+	}
+	if err := p.RemoveActor("Robo"); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := p.Actors(); err != nil || len(l) != 0 {
+		t.Errorf("%v %v", l, err)
 	}
 }
