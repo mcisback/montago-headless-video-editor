@@ -13,7 +13,7 @@ Limits of finished features are in [docs/FEATURES.md](docs/FEATURES.md).
 | 1 Core engine | Done |
 | 2 Non-linear editing | Done |
 | 3 MCP and automation | Done |
-| 4 Professional features | **In progress**: keyframes, titles and captions done |
+| 4 Professional features | **In progress**: keyframes, titles, captions and most of color done |
 | 5 Advanced workflows | Not started |
 | 6 AI-native production | Not started |
 
@@ -35,7 +35,7 @@ Limits of finished features are in [docs/FEATURES.md](docs/FEATURES.md).
 
 Left over from the specification:
 
-- [ ] Image sequences, in and out
+- [ ] Image sequences as sources; for writing them see phase 4, media
 - [ ] Alpha-channel export
 - [ ] YAML project files
 - [ ] Color space setting and user-defined render presets in the project
@@ -55,9 +55,7 @@ Left over from the specification:
 Left over from the specification:
 
 - [ ] Freeze frames, reverse playback, speed ramps
-- [ ] Blend modes, masks and feathering, custom anchor point
-- [ ] Video noise reduction, lens correction
-- [ ] Effect presets, custom transitions
+- [ ] Custom transitions
 - [ ] Clip groups other than links; automatic audio/video sync
 
 ## Phase 3: MCP and automation
@@ -95,6 +93,10 @@ Remaining, in this order:
    - [ ] Buses, channel mapping
    - [~] Limiting: only as the ceiling of loudness normalization, on sample peaks
 3. Media and speed
+   - [ ] Split a video into frames: extract images from a file into a directory, without a project.
+         All frames, every Nth frame, a number per second, a range, or only scene changes; PNG or
+         JPEG; optional size; names with frame numbers; a JSON list of files and their times
+   - [ ] Render a sequence as numbered images
    - [ ] Proxies, thumbnails, contact sheets, waveforms
    - [ ] Hardware encoding and capability detection
 4. Text
@@ -102,8 +104,21 @@ Remaining, in this order:
    - [ ] ASS import and export
    - [ ] Reusable graphic templates
 5. Animation
-   - [ ] Keyframes on the remaining parameters, animation presets
+   - [ ] Presets for entrances, exits and emphasis: fade, slide, zoom, pop, bounce, spin, shake, pulse
+   - [ ] Slow zoom and pan (Ken Burns) as one operation
+   - [ ] Text animation: typewriter, by word, by line; word-highlighted captions
+   - [ ] Keyframes on the remaining parameters
+   - [ ] Bounce, elastic and overshoot easing; movement along a path
    - [ ] Sub-pixel movement; size and position now move in whole pixels
+   - [ ] Motion blur for animated movement
+6. Video effects
+   - [ ] Compositing: blend modes, masks with feathering, custom anchor point
+   - [ ] Frame styling: drop shadow, border, rounded corners
+   - [ ] Looks: vignette, film grain, glow, black and white, sepia, duotone
+   - [ ] Stylized: glitch, RGB split, pixelate, mosaic, scan lines, mirror
+   - [ ] Blurs: directional, radial, zoom; blur or pixelate a region, such as a face or number plate
+   - [ ] Repair: video noise reduction, lens correction, deinterlacing
+   - [ ] Effect presets: save and reuse a stack of effects
 
 ## Phase 5: advanced workflows
 

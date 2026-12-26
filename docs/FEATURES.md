@@ -13,17 +13,17 @@ limits. **Planned**: absent; commands fail with `unsupported`.
 | | Nested sequences, YAML, color space setting, render presets in the project | Planned | |
 | Media | Video, audio, still images; metadata; variable frame rate | Yes | VFR input is conformed by timestamp |
 | | Changed or missing media detection | Yes | Damage inside a file shows up only when decoded |
-| | Image sequences, thumbnails, contact sheets, waveforms, proxies | Planned | |
+| | Splitting a video into image files, image sequences, thumbnails, contact sheets, waveforms, proxies | Planned | |
 | Timeline | Add, remove, move, duplicate, trim, split, insert, overwrite, ripple, roll, slip, slide, gaps, markers | Yes | Ripple affects the clip's and its linked clips' tracks |
 | | Lock, hide, mute, solo, linking | Yes | |
 | | Constant speed 0.1-10x | Yes | Audio keeps pitch |
 | | Speed ramps, reverse, freeze frames, multicam, automatic A/V sync, clip groups other than links | Planned | |
 | Video | Fit, scale, position, rotation, opacity, crop, flip, blur, sharpen, chroma key, fades | Yes | |
-| | Custom anchor point, blend modes, masks, denoise, lens correction, stabilization, tracking, presets | Planned | |
+| | Custom anchor point, blend modes, masks, shadows, borders, looks, stylized effects, region blur, denoise, lens correction, stabilization, tracking, presets | Planned | |
 | Transitions | Dissolve, dips, wipes, slides, zoom, iris, audio crossfades | Yes | |
 | | Custom transitions | Planned | |
 | Keyframes | Transform, color correction, white balance, wheels, blur radius and audio gain; linear, hold, eased and Bézier; copy between clips | Yes | Animated size and position move in whole pixels |
-| | Other parameters, animation presets | Planned | |
+| | Other parameters, animation presets, text animation, motion paths, motion blur | Planned | |
 | Color | Exposure, contrast, brightness, gamma, saturation | Yes | 16-bit processing, BT.709 output; `h265-10bit`, `prores` and `dnxhr-hqx` export 10 bits, `lossless` 16 |
 | | Sources above 8 bits | Yes | |
 | | HDR sources (PQ, HLG) and BT.2020 | Yes | Converted to SDR BT.709 with highlights rolled off; mastering metadata is not used |
