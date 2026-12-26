@@ -11,10 +11,12 @@ limits. **Planned**: absent; commands fail with `unsupported`.
 | | Media relinking | Yes | One asset at a time |
 | | Schema migration | Partial | Version is enforced; no older version exists yet |
 | | Nested sequences, YAML, color space setting, render presets in the project | Planned | |
-| Media | Video, audio, still images; metadata; variable frame rate | Yes | VFR input is conformed by timestamp |
+| Media | Video, audio, still images; metadata; variable frame rate | Yes | VFR input is conformed by timestamp; sound that starts before the picture does not shift frames |
 | | Changed or missing media detection | Yes | Damage inside a file shows up only when decoded |
-| | Splitting a video into image files, image sequences, thumbnails, contact sheets, waveforms, proxies | Planned | |
+| | Contact sheets of sources and timelines: even spacing, chosen positions or one per shot; frames as PNG files | Yes | Up to 48 frames each |
+| | Splitting a video into image files, image sequences, audio waveforms, proxies | Planned | Positions can be exported with a contact sheet |
 | Timeline | Add, remove, move, duplicate, trim, split, insert, overwrite, ripple, roll, slip, slide, gaps, markers | Yes | Ripple affects the clip's and its linked clips' tracks |
+| | Cut time ranges, silence or spoken words from all tracks at once | Yes | Captions and markers follow; words need a transcript |
 | | Lock, hide, mute, solo, linking | Yes | |
 | | Constant speed 0.1-10x | Yes | Audio keeps pitch |
 | | Speed ramps, reverse, freeze frames, multicam, automatic A/V sync, clip groups other than links | Planned | |
@@ -38,14 +40,18 @@ limits. **Planned**: absent; commands fail with `unsupported`.
 | | Scripts needing shaping or right-to-left layout (Arabic, Hebrew, Devanagari, Thai, ...) | Planned | Refused when burned in; embedded captions accept them |
 | | Captions: SRT and WebVTT import and export, editing, styling, several language tracks, burned-in or embedded | Yes | Source styling and placement are dropped |
 | | ASS, graphic templates | Planned | |
-| Analysis | Silence, loudness, scenes, black, freeze | Yes | |
-| | Media quality inspection, transcription, objects, semantic search | Planned | |
+| | Captions from speech | Yes | Needs a transcript |
+| Analysis | Silence, loudness, scenes, black, freeze | Yes | Cached until the file changes |
+| | Speech recognition with word times | Partial | Local openai-whisper with an installed model; tests replace the recognizer with recorded results |
+| | Technical check of an edit or export: gaps, black, frozen, silent, clipping, sync, text layout, reading speed | Yes | Does not judge the edit; thresholds are fixed |
+| | Speaker separation, hosted transcription, text recognition, objects, semantic search, source quality scores | Planned | |
 | Render | H.264, H.265, AV1, VP9, ProRes, DNxHR, FFV1, WAV, FLAC, MP3, PNG frame | Yes | Subject to the FFmpeg build |
 | | Ranges, progress, cancellation, background jobs (MCP) | Yes | |
+| | Sequences with hundreds of clips | Yes | Rendered in parts with identical frames; measured with 390 cuts. Few sources are open at a time: 48 clips of a 4K file take 2 GB |
 | | Image sequences, alpha export, hardware encoding, caching, batch variants | Planned | |
 | Interfaces | CLI, MCP (stdio, Streamable HTTP), Go SDK | Yes | SDK reaches titles, keyframes and captions through `Apply` |
 | | SDK effect and plugin registration, OpenTimelineIO, OpenTelemetry | Planned | |
-| AI | Everything in roadmap phase 6 | Planned | |
+| AI | Generation of speech, music, pictures or video; provider system | Planned | |
 
 Tested on macOS (arm64, FFmpeg 9.1) and Linux (Alpine arm64, FFmpeg 6.1), and by CI on
 Linux, macOS and Windows.

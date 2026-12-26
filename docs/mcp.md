@@ -25,19 +25,28 @@ arguments: `project` and `dryRun`. The others are:
 | `project_create`, `project_inspect`, `project_validate`, `project_undo`, `project_redo` | Projects |
 | `timeline_inspect`, `effect_list` | Discovery |
 | `media_inspect`, `media_analyze` | Files; analysis returns frames usable as in and out points |
+| `contact_sheet` | Returns frames of a source or of the timeline on one image, with their times |
+| `media_transcribe` | Recognizes speech with the local Whisper, as a job |
+| `transcript_inspect` | What is said in a source, or heard on the timeline, with positions |
 | `caption_list`, `caption_export` | Captions |
 | `transaction_apply` | Several edits as one revision |
 | `render_plan`, `render_start`, `render_status`, `render_cancel` | Background renders |
 | `render_export_frame` | Returns a frame as an image |
 | `render_scope` | Levels of a frame, and a waveform, parade, vectorscope or histogram as an image |
+| `render_check` | Finds technical problems in the edit or in an export, as a job |
 
 Failures set `isError` and return `{"error":{"code","message","hint"}}`.
 
 `render_start` works on a snapshot, so editing can continue. `render_status`
-can wait up to 50 s. Jobs belong to the server process: when it exits, they are
+can wait up to 50 s. `media_transcribe` and `render_check` wait for their own result
+for 45 s by default; after that, follow them with `render_status` too, and stop them with
+`render_cancel`. Jobs belong to the server process: when it exits, they are
 canceled, and a job whose process died is reported as `interrupted`.
 
 Resources (`montago://project`, `timeline`, `media`, `jobs`, `effects`,
 `transitions`, `presets`, `schema/project`, `docs/editing`) describe the default
 project, `montago.json` in the workspace. Prompts: `remove_silence`,
 `edit_podcast`, `vertical_video`, `social_video`, `add_subtitles`, `assemble_storyboard`.
+
+Montago contains no language model and does not interpret instructions. Every tool does
+one documented thing; deciding what to do is up to the agent.

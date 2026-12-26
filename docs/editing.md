@@ -46,8 +46,18 @@ and changing speed stretches it.
 **Titles** are clips with text instead of an asset, drawn at their own size;
 `x` and `y` offset the text's centre from the picture's centre.
 
-**Captions** sit above all tracks at sequence times and do not move with clips, so
-add them after the cut is final. A track is burned in, embedded or off.
+**Cutting time out.** `timeline_remove_ranges` removes stretches of time from all
+tracks at once, so everything keeps its sync; captions and markers follow. Tracks named
+in `keepTracks` stay as they are. A locked track stops the edit unless it is kept. Titles
+and stills without animation are shortened rather than split.
+`timeline_remove_silence` and `timeline_remove_words` find the ranges themselves.
+
+**Transcripts** belong to a source file's content and are stored in `.montago/`, not in
+the project. `timeline transcript` maps the words through trims, cuts and speed. A word
+belongs to a clip if its middle does.
+
+**Captions** sit above all tracks at sequence times. Only the three operations above
+move them, so add them after the cut is final. A track is burned in, embedded or off.
 
 **Loudness.** `audio_normalize` measures the whole mix at render time, applies
 one constant gain and limits sample peaks.

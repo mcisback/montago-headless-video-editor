@@ -5,18 +5,18 @@
 | Group | Commands |
 |---|---|
 | `project` | `init`, `inspect`, `validate`, `undo`, `redo`, `history`, `schema` |
-| `media` | `import`, `inspect`, `analyze`, `relink`, `remove` |
-| `timeline` | `create`, `inspect` |
+| `media` | `import`, `inspect`, `analyze`, `contact-sheet`, `transcribe`, `transcript`, `relink`, `remove` |
+| `timeline` | `create`, `inspect`, `contact-sheet`, `transcript`, `remove-ranges`, `remove-silence`, `remove-words` |
 | `track` | `add`, `update`, `remove`, `close-gaps` |
 | `clip` | `add`, `trim`, `split`, `move`, `remove`, `duplicate`, `slip`, `roll`, `slide`, `speed`, `update`, `link`, `unlink` |
 | `title` | `add`, `update` |
 | `effect` | `add`, `update`, `remove`, `list` |
 | `keyframe` | `add`, `remove`, `copy` |
-| `caption` | `import`, `export`, `list`, `add`, `update`, `remove`, `style`, `remove-track` |
+| `caption` | `from-speech`, `import`, `export`, `list`, `add`, `update`, `remove`, `style`, `remove-track` |
 | `transition` | `add`, `remove`, `list` |
 | `audio` | `normalize`, `master-gain` |
 | `marker` | `add`, `remove` |
-| `render` | (render), `plan`, `frame`, `scope`, `presets` |
+| `render` | (render), `plan`, `check`, `frame`, `scope`, `presets` |
 | `transaction` | `apply`, `ops` |
 | `mcp` | `serve` |
 | `agent-instructions` | detailed instructions for AI agents; optionally one topic: `guide`, `commands`, `operations`, `effects`, `presets` |
@@ -34,6 +34,10 @@
 - Commands never prompt. Existing outputs are kept unless `--overwrite` is set.
 - Exit codes are listed in [SPECIFICATION.md](../SPECIFICATION.md#errors).
 - `MONTAGO_FFMPEG` and `MONTAGO_FFPROBE` select the binaries.
+- `MONTAGO_WHISPER` selects the [openai-whisper](https://github.com/openai/whisper)
+  command, by default `whisper` on the `PATH`, and `MONTAGO_WHISPER_MODELS` the folder
+  with its models, by default Whisper's own cache. Montago never downloads a model.
+- `render check` exits with 0 even if it finds problems: read `passed` and `findings`.
 
 ## Transactions
 

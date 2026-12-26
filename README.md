@@ -7,9 +7,10 @@ for AI agents and a Go SDK over one editing engine, with projects stored as
 plain, diffable JSON.
 
 **Status: early.** Roadmap phases 1-3 work: multitrack editing, compositing,
-effects, transitions, audio mixing, undo, transactions, MCP and the SDK. Phase 4
-has begun with keyframes, titles, captions and color grading. Proxies, nested sequences, interchange formats and AI providers do
-**not** exist yet. [docs/FEATURES.md](docs/FEATURES.md) lists exactly what does.
+effects, transitions, audio mixing, undo, transactions, MCP and the SDK. So do
+keyframes, titles, captions and color grading, and a review loop for agents: contact
+sheets, local transcription, cutting by words or silence, and technical checks. Proxies,
+nested sequences, interchange formats and AI providers do **not** exist yet. [docs/FEATURES.md](docs/FEATURES.md) lists exactly what does.
 
 ## Install
 
@@ -51,7 +52,22 @@ montago render --output final.mp4
 same kind of edit from Go, and [examples/titles](examples/titles/edit.json) shows
 titles, captions and animation.
 
+Cut a talk by its words, caption it and check it. Transcription runs on your machine
+and needs [openai-whisper](https://github.com/openai/whisper) with a downloaded model:
+
+```bash
+montago media transcribe talk.mp4
+montago timeline remove-words um uh --all
+montago timeline remove-silence
+montago caption from-speech
+montago render check
+montago timeline contact-sheet --output review.jpg
+```
+
 ## AI agents
+
+Montago is an editor that agents can operate, not an agent: it contains no language
+model and never interprets instructions.
 
 ```json
 { "mcpServers": { "montago": { "command": "montago", "args": ["mcp", "serve", "--workspace", "/path/to/videos"] } } }

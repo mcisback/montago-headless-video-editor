@@ -35,6 +35,10 @@ FFmpeg filter graph. The project format contains no FFmpeg concepts.
 screen at source time `sourceIn + k*speed` (the last one with PTS <= that time,
 with 1 ms tolerance for container timestamp rounding). FFmpeg's default
 nearest-rounding is not used because ties at 60->30 fps select the wrong frame.
+Source time 0 is moved by less than a frame when the picture starts off the frame grid,
+for sound and picture alike. Encoder delay makes sound start a few milliseconds early,
+and only some FFmpeg versions count from there: without this, a project showed other
+frames with FFmpeg 6.1 than with 9.1.
 
 **D5. Compositing is 16-bit RGB with alpha, output is BT.709 SDR.** Effects use
 only filters that keep alpha at this depth. Each track becomes one stream, with
@@ -80,9 +84,35 @@ than having FFmpeg evaluate expressions at 16 bits.
 (project schema with good error locations), golang.org/x/image (fonts). OpenTelemetry is deferred until
 there is something to observe beyond logs.
 
+**D13. An editor, not an agent.** Montago contains no language model, planner or
+interpreter of natural language, and will not. Every operation has explicit arguments
+and a defined result; the caller decides. External services may only process or produce
+media, and a prompt for one is never read as an edit.
+
+**D14. Speech recognition is a local process.** `internal/speech` runs the installed
+Whisper command, like FFmpeg, and refuses to start if the model is not already there,
+because Whisper would download it. Transcripts describe media, not edits, so they are
+stored by content in `.montago/`; the project format did not change. Edits by words
+become ordinary time ranges, so cutting has a single implementation in
+`internal/timeline`.
+
+**D15. Review what was rendered.** Contact sheets and `render check` use the real
+renderer, and the text checks use its layout code, so they cannot disagree with an
+export. The mix is measured in floating point: a file would hide how far it clips.
+
+**D16. Large renders are divided.** FFmpeg opens every input with its own decoder
+threads and failed at 390 clips. Long before that, memory runs
+out: each open 4K clip takes 160 MB or more. The picture is rendered in stretches of at
+most 24 clips, fewer for large pictures (about 8 in 1080p, 4 in 4K), by successive processes that pipe raw frames to one encoder; sound is first mixed in
+groups of 64 to float files. Nothing is encoded twice and boundaries cannot be seen,
+because frames do not depend on each other and a mix is a sum.
+
 ## Known limits
 
-- A render is one FFmpeg process with one input per clip instance. Sequences
-  with hundreds of clips will need segmented rendering (planned with caching).
+- Stretches are rendered one after another and are not cached: a small change renders
+  everything again.
+- Clips that are visible at the same time are open at the same time, so many layers of
+  4K video still need much memory.
+- `render check` renders the range it checks, so it takes about as long as a draft.
 - Ripple edits affect the edited clip's track and those of its linked clips.
   Links knocked out of sync elsewhere are reported as warnings.
