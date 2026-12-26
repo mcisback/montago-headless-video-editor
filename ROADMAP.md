@@ -15,7 +15,7 @@ Limits of finished features are in [docs/FEATURES.md](docs/FEATURES.md).
 | 3 MCP and automation | Done |
 | 4 Professional features | **In progress**: keyframes, titles, captions and most of color done |
 | 5 Advanced workflows | Started: segmented rendering |
-| 6 Production with external media services | Started: local transcription |
+| 6 Production with external media services | Started: local transcription, providers, talking actors |
 
 ## Order of work
 
@@ -30,7 +30,7 @@ came first.
 |---|---|---|
 | 1 | Media intelligence and previews | **In progress**: contact sheets, cached analysis and technical checks done; proxies, waveforms, text recognition missing |
 | 2 | Speech recognition and transcript-driven editing | **In progress**: local recognition, cutting by words and silence, captions done; speakers and hosted recognition missing |
-| 3 | Provider system, starting with ElevenLabs | Next |
+| 3 | Provider system and virtual actors | **In progress**: registry, permissions, actors and talking footage done; body movement, scenes and voice creation missing |
 | 4 | Automatic mixing: ducking, buses, true-peak limiting | |
 | 5 | Motion graphics and nested sequences | |
 | 6 | More high-level edits: revision preconditions, checkpoints, change summaries | |
@@ -164,14 +164,25 @@ Remaining, in this order:
 
 ## Phase 6: production with external media services
 
-- [ ] Provider registry, capability contracts, credentials
-- [ ] Budgets, cost estimates and approval thresholds (**before the first paid provider**)
-- [ ] Persistent jobs with polling, retry and recovery after a restart
-- [ ] Provenance for generated assets
+- [x] Provider registry with preferences by request, actor, project and user; credentials
+      only from the environment
+- [~] Spending: external services need the user's permission, and a request has a limit of
+      characters; no prices or total budget
+- [~] Persistent jobs: visible and cancelable from other processes; not resumed after a
+      restart, but finished speech is reused
+- [x] Provenance for generated assets
+- [x] Actor libraries: versions, pictures, choosing people, permission record, packages
+- [~] Talking actors: Ditto (tested by hand on Apple Silicon) and drawn mouth poses;
+      recordings over a minute with Ditto are untested
+- [ ] Lip sync for existing footage; measuring identity and lip sync
+- [ ] Performances: full body, motion from a reference video, continuing a shot
+- [ ] Scenes: declarative shots, several actors, regenerating one shot
+- [ ] Long productions: continuity between shots, resuming, worker limits by GPU
 - [x] Local transcription with word times; captions from speech; cutting by words and silence
 - [ ] Hosted transcription; speaker separation; correcting a transcript
 - [ ] Text recognition in pictures
-- [ ] Speech synthesis, starting with ElevenLabs; authorized voice cloning
+- [~] Speech synthesis: macOS voices, local programs and ElevenLabs (not yet tried with a real
+      account); long texts in parts and authorized voice cloning missing
 - [ ] Sound effects, music, beat detection
 - [ ] Image and video generation
 - [ ] Declarative production workflows
