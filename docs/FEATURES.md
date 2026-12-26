@@ -24,8 +24,9 @@ limits. **Planned**: absent; commands fail with `unsupported`.
 | | Custom transitions | Planned | |
 | Keyframes | Transform, color correction, blur radius and audio gain; linear, hold, eased and Bézier; copy between clips | Yes | Animated size and position move in whole pixels |
 | | Other parameters, animation presets | Planned | |
-| Color | Exposure, contrast, brightness, gamma, saturation | Yes | 8-bit BT.709 |
-| | HDR and 10-bit sources | Partial | Render with a warning; HDR is not tone-mapped |
+| Color | Exposure, contrast, brightness, gamma, saturation | Yes | 16-bit processing, BT.709 output; `h265-10bit`, `prores` and `dnxhr-hqx` export 10 bits, `lossless` 16 |
+| | Sources above 8 bits | Yes | |
+| | HDR sources | Partial | Render with a warning; not tone-mapped |
 | | White balance, lift/gamma/gain, curves, LUTs, scopes, shot matching | Planned | |
 | Audio | Mixing, gain, pan, fades, EQ, filters, compressor, denoise | Yes | Stereo |
 | | Loudness normalization | Yes | Ceiling limits sample peaks, not true peaks |
@@ -45,4 +46,4 @@ limits. **Planned**: absent; commands fail with `unsupported`.
 | AI | Everything in roadmap phase 6 | Planned | |
 
 Tested on macOS (arm64, FFmpeg 9.1) and Linux (Alpine arm64, FFmpeg 6.1), and by CI on
-Linux, macOS and Windows. See the roadmap for the state of Windows.
+Linux, macOS and Windows.

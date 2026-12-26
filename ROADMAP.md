@@ -21,8 +21,7 @@ Limits of finished features are in [docs/FEATURES.md](docs/FEATURES.md).
 
 - [ ] Choose a license; there is no `LICENSE` file
 - [x] Module path `github.com/mcisback/montago-headless-video-editor`
-- [~] CI: runs on every push to `main`; Linux and macOS passed on the first commit
-- [~] Windows: on the first commit the rendering, CLI and SDK tests passed and two MCP tests failed through mistakes in the tests; both are fixed, but not yet confirmed by CI
+- [x] CI passes on Linux, macOS and Windows for every push to `main`
 - [ ] Performance benchmarks; there are none
 - [ ] Add the caption parser's fuzz test to `make fuzz`
 
@@ -88,7 +87,7 @@ Left over from the specification:
 Remaining, in this order:
 
 1. Color
-   - [ ] Working format above 8 bits (the items below depend on it)
+   - [x] 16-bit working format; 10-bit and 16-bit export
    - [ ] LUTs, RGB curves, white balance, lift/gamma/gain and wheels
    - [ ] Color space conversion, HDR
    - [ ] Waveform, histogram and vectorscope

@@ -620,6 +620,73 @@ func TestFreezeDetection(t *testing.T) {
 	}
 }
 
+// Grading must not reduce a high bit depth source to 8 bits.
+func TestSixteenBitPrecision(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, "30")
+	// A dark ramp with 320 of 65536 levels: less than two steps in 8 bits.
+	r.ffmpeg("-f", "lavfi", "-i", "nullsrc=s=320x180:r=30:d=1,format=rgb48le,geq=r='8000+X':g='8000+X':b='8000+X'", "-c:v", "ffv1", "ramp.mkv")
+	r.do("media_import", MediaImportArgs{Paths: []string{"ramp.mkv"}})
+	r.do("track_add", TrackAddArgs{Type: "video"})
+	r.do("track_add", TrackAddArgs{Type: "video"})
+	r.do("clip_add", ClipAddArgs{Asset: "ramp.mkv", Track: "V1", Duration: "2f"})
+	r.do("clip_add", ClipAddArgs{Asset: "ramp.mkv", Track: "V2", Duration: "2f"})
+	r.do("effect_add", EffectAddArgs{Clip: "clip_002", Type: "transform", Params: map[string]any{"opacity": 0.5}})
+	r.do("effect_add", EffectAddArgs{Clip: "clip_002", Type: "color-correction", Params: map[string]any{"exposure": 1}})
+	raw := r.ffmpeg("-i", r.render("", ""), "-frames:v", "1", "-pix_fmt", "rgb48le", "-f", "rawvideo", "-")
+	for x := range tw {
+		got := float64(int(raw[x*6]) | int(raw[x*6+1])<<8)
+		near(t, fmt.Sprintf("column %d", x), got, 1.5*float64(8000+x), 6)
+	}
+}
+
+// FFmpeg 9.1 corrupts one 16-bit conversion, depending on size and cropping.
+func TestPlanarSourcesAtOddSizes(t *testing.T) {
+	t.Parallel()
+	for _, size := range []string{"318x178", "1366x768"} {
+		r := newRig(t, "30")
+		var w, h int
+		fmt.Sscanf(size, "%dx%d", &w, &h)
+		if _, _, err := r.eng.Create(CreateOptions{Name: "odd", Path: "odd.json", Width: w, Height: h}); err != nil {
+			t.Fatal(err)
+		}
+		for i, f := range []string{"gbrp", "gbrp10le", "gbrp16le", "gbrap"} {
+			name := f + ".mkv"
+			r.ffmpeg("-f", "lavfi", "-i", "color=white:s="+size+":r=30:d=0.2,format="+f, "-c:v", "ffv1", name)
+			var calls []Call
+			add := func(op string, args any) {
+				c, err := NewCall(op, args)
+				if err != nil {
+					t.Fatal(err)
+				}
+				calls = append(calls, c)
+			}
+			if i == 0 {
+				add("track_add", TrackAddArgs{Type: "video"})
+			}
+			add("media_import", MediaImportArgs{Paths: []string{name}})
+			add("clip_add", ClipAddArgs{Asset: name, Track: "V1", Duration: "2f", ID: "c" + fmt.Sprint(i)})
+			add("effect_add", EffectAddArgs{Clip: "c" + fmt.Sprint(i), Type: "crop", Params: map[string]any{"left": 0.01}})
+			add("effect_add", EffectAddArgs{Clip: "c" + fmt.Sprint(i), Type: "transform", Params: map[string]any{"fit": "cover"}})
+			if _, err := r.eng.Apply(context.Background(), "odd.json", calls, false); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := r.eng.Render(context.Background(), RenderRequest{Project: "odd.json", Output: render.Output{Path: "o.mkv", Preset: "lossless"}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		raw := r.ffmpeg("-i", "o.mkv", "-pix_fmt", "gray", "-f", "rawvideo", "-")
+		if len(raw) != 8*w*h {
+			t.Fatalf("%s: %d bytes", size, len(raw))
+		}
+		for i, v := range raw {
+			if v < 250 {
+				t.Fatalf("%s: frame %d has a hole at %d,%d", size, i/(w*h), i%(w*h)%w, i%(w*h)/w)
+			}
+		}
+	}
+}
+
 // Clips must start on their exact frame at rates that are not whole numbers.
 func TestStartFramesAtNTSCRates(t *testing.T) {
 	t.Parallel()

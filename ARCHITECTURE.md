@@ -36,9 +36,12 @@ screen at source time `sourceIn + k*speed` (the last one with PTS <= that time,
 with 1 ms tolerance for container timestamp rounding). FFmpeg's default
 nearest-rounding is not used because ties at 60->30 fps select the wrong frame.
 
-**D5. Compositing is 8-bit RGB with alpha, output is BT.709 SDR.** Effects use
-only filters that keep alpha. HDR and >8-bit sources render with an explicit
-plan warning. High bit depth is a planned change to the working format.
+**D5. Compositing is 16-bit RGB with alpha, output is BT.709 SDR.** Effects use
+only filters that keep alpha at this depth. Each track becomes one stream, with
+transparent gaps, merged with `maskedmerge`, because `overlay` works in 8 bits.
+This costs about 1.5 times the export time of 8-bit compositing and keeps graded
+gradients smooth; there is one pipeline, not a fast and a precise one. HDR sources
+render with an explicit warning.
 
 **D6. Snapshot history.** Each revision is a full JSON snapshot in
 `.montago/<project>/history`. Project files are small, and snapshots make undo

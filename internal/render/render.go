@@ -195,8 +195,6 @@ func Preflight(ctx context.Context, t *ffmpeg.Tools, p *Plan) error {
 			}
 			if v.Transfer == "smpte2084" || v.Transfer == "arib-std-b67" {
 				p.Warnings = append(p.Warnings, fmt.Sprintf("asset %s is HDR (%s); it is not tone-mapped and will look wrong in SDR", a.ID, v.Transfer))
-			} else if v.BitDepth > 8 {
-				p.Warnings = append(p.Warnings, fmt.Sprintf("asset %s is %d-bit; compositing is 8-bit", a.ID, v.BitDepth))
 			}
 		}
 	}

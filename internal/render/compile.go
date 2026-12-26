@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/mcisback/montago-headless-video-editor/internal/captions"
+	"github.com/mcisback/montago-headless-video-editor/internal/color"
 	"github.com/mcisback/montago-headless-video-editor/internal/effects"
 	"github.com/mcisback/montago-headless-video-editor/internal/errs"
 	"github.com/mcisback/montago-headless-video-editor/internal/ffmpeg"
@@ -26,6 +27,16 @@ const preRoll = 1_000_000 // microseconds
 // tolerance shifts source timestamps earlier to absorb container rounding
 // (Matroska stores milliseconds). See ARCHITECTURE.md, D4.
 const tolerance = 1000 // microseconds
+
+// Pictures are composited as 16-bit planar RGB, with straight alpha. Filters that
+// only support YUV at this depth get the matching 4:4:4 format explicitly.
+//
+// Do not convert between gbrap16le and gbrp16le: FFmpeg 9.1 copies only half of
+// each row. Packed formats are safe.
+const (
+	rgba = "gbrap16le"
+	yuva = "yuva444p16le"
+)
 
 type compiler struct {
 	plan    *Plan
@@ -184,6 +195,9 @@ func (c *compiler) clip(n ClipNode) string {
 	f = append(f, "tpad=stop=-1:stop_mode=clone", fmt.Sprintf("trim=end_frame=%d", n.Frames))
 
 	v := a.Media.Video
+	if strings.HasPrefix(v.PixelFormat, "gbrp16") {
+		f = append(f, "format=rgba64le")
+	}
 	matrix := ""
 	if v.ColorSpace == "" && !strings.HasPrefix(v.PixelFormat, "gbr") && !strings.HasPrefix(v.PixelFormat, "rgb") && !strings.HasPrefix(v.PixelFormat, "pal") {
 		// Untagged YUV: HD is BT.709 by convention, SD is BT.601.
@@ -193,7 +207,7 @@ func (c *compiler) clip(n ClipNode) string {
 		}
 	}
 	w, h := float64(v.Width), float64(v.Height)
-	var transform, fade *project.Effect
+	var transform, fade *project.Effect // both always apply last
 	converted := false
 	for _, e := range n.Effects {
 		switch e.Type {
@@ -208,14 +222,14 @@ func (c *compiler) clip(n ClipNode) string {
 			if matrix != "" {
 				f = append(f, "scale="+matrix)
 			}
-			f = append(f, "format=gbrap")
+			f = append(f, "format="+rgba)
 			converted, matrix = true, ""
 		}
 		val := c.plan.effectValues(e)
 		if len(e.Keyframes) > 0 {
 			f = append(f, c.animatedEffect(n, e.Type, val)...)
 		} else {
-			f = append(f, videoEffect(e.Type, val.Num, val.Str, val.Bool)...)
+			f = append(f, c.videoEffect(e.Type, val)...)
 		}
 		if e.Type == "crop" {
 			w *= 1 - val.Num("left") - val.Num("right")
@@ -232,28 +246,37 @@ func (c *compiler) clip(n ClipNode) string {
 		fit = "none"
 	}
 	if t.Animated("scale", "x", "y", "rotation") {
-		src, f = c.movingPicture(n, t, fit, w, h, matrix, src, f)
+		f = c.movingPicture(n, t, fit, w, h, matrix, f)
 	} else {
 		var visible bool
 		if f, visible = still(f, t, fit, w, h, set.Width, set.Height, matrix); !visible {
 			f = append(f, "colorchannelmixer=aa=0")
 		}
 	}
-	if t.Animated("opacity") {
-		id := c.instance("colorchannelmixer")
-		arg := func(l float64) []string { return []string{"aa " + fnum(t.At(l).Num("opacity"))} }
-		f = append(f, c.animate(n, id, arg), id+"=aa="+fnum(t.At(float64(n.First)).Num("opacity")))
-	} else if o := t.Num("opacity"); o < 1 {
-		f = append(f, "colorchannelmixer=aa="+fnum(o))
-	}
+	// Opacity and fades share one multiplier.
+	alpha := func(l float64) float64 { return t.At(l).Num("opacity") }
+	varies := t.Animated("opacity")
 	if fade != nil {
 		fv := c.plan.effectValues(fade)
-		if k := int64(fv.Num("inFrames")); k > 0 && n.First <= 0 {
-			f = append(f, fmt.Sprintf("fade=t=in:s=%d:n=%d:alpha=1", -n.First, k))
+		in, out := fv.Num("inFrames"), min(fv.Num("outFrames"), float64(n.Duration))
+		opacity := alpha
+		alpha = func(l float64) float64 {
+			a := opacity(l)
+			if l < in {
+				a *= max(0, l) / in
+			}
+			if left := float64(n.Duration) - l; left < out {
+				a *= max(0, left) / out
+			}
+			return a
 		}
-		if k := min(int64(fv.Num("outFrames")), n.Duration); k > 0 {
-			f = append(f, fmt.Sprintf("fade=t=out:s=%d:n=%d:alpha=1", n.Duration-k-n.First, k))
-		}
+		varies = varies || in > 0 || out > 0
+	}
+	if first := alpha(float64(n.First)); varies {
+		id := c.instance("colorchannelmixer")
+		f = append(f, c.animate(n, id, func(l float64) []string { return []string{"aa " + fnum(alpha(l))} }), id+"=aa="+fnum(first))
+	} else if first < 1 {
+		f = append(f, "colorchannelmixer=aa="+fnum(first))
 	}
 	out := c.label("c")
 	c.chain(src, f, out)
@@ -288,7 +311,7 @@ func scaleOptions(w, h int, matrix string) string {
 // picture is entirely off canvas.
 func still(f []string, t effects.Values, fit string, w, h float64, W, H int, matrix string) ([]string, bool) {
 	pw, ph := fitted(fit, w, h, W, H, t.Num("scale"))
-	f = append(f, "scale"+scaleOptions(pw, ph, matrix), "format=gbrap", "setsar=1")
+	f = append(f, "scale"+scaleOptions(pw, ph, matrix), "format="+rgba, "setsar=1")
 	switch deg := math.Mod(t.Num("rotation")+360, 360); deg {
 	case 0:
 	case 90:
@@ -301,7 +324,7 @@ func still(f []string, t effects.Values, fit string, w, h float64, W, H int, mat
 		rad := deg * math.Pi / 180
 		s, k := math.Abs(math.Sin(rad)), math.Abs(math.Cos(rad))
 		rw, rh := int(math.Ceil(float64(pw)*k+float64(ph)*s)), int(math.Ceil(float64(pw)*s+float64(ph)*k))
-		f = append(f, fmt.Sprintf("rotate=a=%s:ow=%d:oh=%d:c=black@0", fnum(rad), rw, rh))
+		f = append(f, "format="+yuva, fmt.Sprintf("rotate=a=%s:ow=%d:oh=%d:c=black@0", fnum(rad), rw, rh), "format="+rgba)
 		pw, ph = rw, rh
 	}
 	// Keep the visible part, then pad to the canvas with transparency.
@@ -324,16 +347,23 @@ func position(canvas, size int, offset float64) int {
 	return int(math.Round(float64(canvas-size)/2 + offset))
 }
 
-// movingPicture places a picture with animated geometry by compositing it onto
-// transparent canvases. Sizes and positions are whole pixels.
-func (c *compiler) movingPicture(n ClipNode, t effects.Values, fit string, w, h float64, matrix, src string, f []string) (string, []string) {
-	W, H, fps := c.plan.Settings.Width, c.plan.Settings.Height, c.plan.Settings.FrameRate
+// movingPicture places a picture with animated geometry: it is centred on a
+// transparent canvas, from which a window of the output's size is cut at a moving
+// position. Sizes and positions are whole pixels.
+func (c *compiler) movingPicture(n ClipNode, t effects.Values, fit string, w, h float64, matrix string, f []string) []string {
+	W, H := c.plan.Settings.Width, c.plan.Settings.Height
 	first := float64(n.First)
 	size := func(l float64) (int, int) { return fitted(fit, w, h, W, H, t.At(l).Num("scale")) }
-	canvas := func(cw, ch int) string {
-		out := c.label("k")
-		c.chain("", []string{fmt.Sprintf("color=c=black@0:s=%dx%d:r=%s", cw, ch, fps), "format=gbrap", fmt.Sprintf("trim=end_frame=%d", n.Frames)}, out)
-		return out
+	var maxW, maxH int
+	var diag, reach, farX, farY float64
+	for i := range n.Frames {
+		l := first + float64(i)
+		v := t.At(l)
+		a, b := size(l)
+		maxW, maxH = max(maxW, a), max(maxH, b)
+		diag = max(diag, math.Hypot(float64(a), float64(b)))
+		farX, farY = max(farX, math.Abs(v.Num("x"))), max(farY, math.Abs(v.Num("y")))
+		reach = max(reach, math.Hypot(float64(W), float64(H))+2*math.Hypot(v.Num("x"), v.Num("y")))
 	}
 	scale := c.instance("scale")
 	pw, ph := size(first)
@@ -343,51 +373,70 @@ func (c *compiler) movingPicture(n ClipNode, t effects.Values, fit string, w, h 
 			return []string{fmt.Sprintf("w %d", a), fmt.Sprintf("h %d", b)}
 		}))
 	}
-	f = append(f, scale+scaleOptions(pw, ph, matrix), "format=gbrap", "setsar=1")
-
+	f = append(f, scale+scaleOptions(pw, ph, matrix), "format="+rgba, "setsar=1")
+	centred := func(cw, ch int) string {
+		return fmt.Sprintf("pad=w=%d:h=%d:x=(ow-iw)/2:y=(oh-ih)/2:color=black@0:eval=frame", cw, ch)
+	}
 	if t.Animated("rotation") || t.Num("rotation") != 0 {
-		// Rotate on a square that holds the picture at any angle, but no more
-		// than can reach the visible area.
-		var diag, reach float64
-		for i := range n.Frames {
-			v := t.At(first + float64(i))
-			a, b := size(first + float64(i))
-			diag = max(diag, math.Hypot(float64(a), float64(b)))
-			reach = max(reach, math.Hypot(float64(W), float64(H))+2*math.Hypot(v.Num("x"), v.Num("y")))
-		}
-		side := int(math.Ceil(min(diag, reach)))/2*2 + 2
-		picture, square := c.label("p"), c.label("q")
-		c.chain(src, f, picture)
-		c.chain(canvas(side, side)+picture, []string{"overlay=x=(W-w)/2:y=(H-h)/2:eval=frame:format=gbrp"}, square)
-		src, f = square, []string{"format=gbrap"}
+		// Rotate on a square that holds the picture at any angle, or as much of it
+		// as can reach the visible area.
+		side := max(maxW, maxH, int(math.Ceil(min(diag, reach))))/2*2 + 2
 		rotate := c.instance("rotate")
 		angle := func(l float64) string { return fnum(t.At(l).Num("rotation") * math.Pi / 180) }
+		f = append(f, centred(side, side), "format="+yuva)
 		if t.Animated("rotation") {
 			f = append(f, c.animate(n, rotate, func(l float64) []string { return []string{"a " + angle(l)} }))
 		}
-		f = append(f, fmt.Sprintf("%s=a=%s:ow=%d:oh=%d:c=black@0", rotate, angle(first), side, side))
+		f = append(f, fmt.Sprintf("%s=a=%s:ow=%d:oh=%d:c=black@0", rotate, angle(first), side, side), "format="+rgba)
 		size = func(float64) (int, int) { return side, side }
+		maxW, maxH = side, side
 	}
-	overlay := c.instance("overlay")
-	at := func(l float64) (int, int) {
+	// Beyond half of both sizes the picture is out of sight, wherever it is.
+	canvas := func(window, picture int, far float64) int {
+		return max(picture, window+2*int(math.Ceil(min(far, float64(window+picture)/2)))) + 2
+	}
+	cw, ch := canvas(W, maxW, farX), canvas(H, maxH, farY)
+	corner := func(l float64) (int, int) {
 		a, b := size(l)
 		v := t.At(l)
-		return position(W, a, v.Num("x")), position(H, b, v.Num("y"))
+		x := (cw-a)/2 - position(W, a, v.Num("x"))
+		y := (ch-b)/2 - position(H, b, v.Num("y"))
+		return min(max(0, x), cw-W), min(max(0, y), ch-H)
 	}
-	f = append(f, c.animate(n, overlay, func(l float64) []string {
-		x, y := at(l)
+	crop := c.instance("crop")
+	x, y := corner(first)
+	return append(f, centred(cw, ch), c.animate(n, crop, func(l float64) []string {
+		x, y := corner(l)
 		return []string{fmt.Sprintf("x %d", x), fmt.Sprintf("y %d", y)}
-	}))
-	picture, placed := c.label("p"), c.label("r")
-	c.chain(src, f, picture)
-	x, y := at(first)
-	c.chain(canvas(W, H)+picture, []string{fmt.Sprintf("%s=x=%d:y=%d:eval=frame:format=gbrp", overlay, x, y)}, placed)
-	return placed, []string{"format=gbrap"}
+	}), fmt.Sprintf("%s=%d:%d:%d:%d", crop, W, H, x, y))
 }
 
-func lutExpression(v effects.Values) string {
-	return fmt.Sprintf("255*pow(clip((val/255*%s-0.5)*%s+0.5+%s,0,1),%s)+0.5",
-		fnum(math.Pow(2, v.Num("exposure"))), fnum(v.Num("contrast")), fnum(v.Num("brightness")), fnum(1/v.Num("gamma")))
+func correction(v effects.Values) color.Curve {
+	return color.Correction(v.Num("exposure"), v.Num("contrast"), v.Num("brightness"), v.Num("gamma"))
+}
+
+// curves applies per-channel curves through a table.
+func (c *compiler) curves(r, g, b color.Curve) string {
+	return "lut1d=file=" + c.file("cube", color.Table(r, g, b, 4096), nil)
+}
+
+// animatedCurves switches tables on every frame where they change.
+func (c *compiler) animatedCurves(n ClipNode, at func(local float64) (r, g, b color.Curve)) []string {
+	size := 1024
+	if n.Frames > 1000 {
+		size = 256 // a table per frame adds up
+	}
+	names := map[string]string{}
+	table := func(l float64) string {
+		r, g, b := at(l)
+		data := color.Table(r, g, b, size)
+		if names[string(data)] == "" {
+			names[string(data)] = c.file("cube", data, nil)
+		}
+		return names[string(data)]
+	}
+	id := c.instance("lut1d")
+	return []string{c.animate(n, id, func(l float64) []string { return []string{"file " + table(l)} }), id + "=file=" + table(float64(n.First))}
 }
 
 // saturation is a color matrix with Rec. 709 luma weights, in the option order
@@ -421,19 +470,12 @@ func (c *compiler) animatedEffect(n ClipNode, typ string, v effects.Values) []st
 	case "color-correction":
 		var f []string
 		if v.Animated("exposure", "contrast", "brightness", "gamma") {
-			id := c.instance("lutrgb")
-			e := strings.ReplaceAll(lutExpression(v0), ",", "\\,")
-			f = append(f, c.animate(n, id, func(l float64) []string {
-				e := lutExpression(v.At(l))
-				return []string{"r '" + e + "'", "g '" + e + "'", "b '" + e + "'"}
-			}), fmt.Sprintf("%s=r=%s:g=%s:b=%s", id, e, e, e))
+			f = append(f, c.animatedCurves(n, func(l float64) (r, g, b color.Curve) {
+				k := correction(v.At(l))
+				return k, k, k
+			})...)
 		} else {
-			f = append(f, videoEffect(typ, func(p string) float64 {
-				if p == "saturation" {
-					return 1
-				}
-				return v0.Num(p)
-			}, nil, nil)...)
+			f = append(f, c.primary(v0)...)
 		}
 		id := c.instance("colorchannelmixer")
 		return append(f, c.animate(n, id, func(l float64) []string {
@@ -503,11 +545,10 @@ func (c *compiler) captions(base string) string {
 		// this compiler generated.
 		c.inputs = append(c.inputs, ffmpeg.Input(c.file("ffconcat", []byte(list.String()), nil), "-f", "concat", "-safe", "0")...)
 		c.nInputs++
-		pic, out := c.label("t"), c.label("o")
+		pic := c.label("t")
 		c.chain(fmt.Sprintf("[%d:0]", c.nInputs-1), []string{fmt.Sprintf("fps=fps=%s:start_time=0", fps), "tpad=stop=-1:stop_mode=clone",
-			fmt.Sprintf("trim=end_frame=%d", c.plan.Frames), fmt.Sprintf("scale=%d:%d", set.Width, set.Height), "format=gbrap", "setsar=1"}, pic)
-		c.chain(base+pic, []string{"overlay=format=gbrp:eof_action=pass"}, out)
-		base = out
+			fmt.Sprintf("trim=end_frame=%d", c.plan.Frames), fmt.Sprintf("scale=%d:%d", set.Width, set.Height), "format=" + rgba, "setsar=1"}, pic)
+		base = c.merge(base, pic)
 	}
 	return base
 }
@@ -571,30 +612,34 @@ func (c *compiler) subtitles(ext string) []string {
 	return out
 }
 
+// primary lowers a color correction except for its saturation.
+func (c *compiler) primary(v effects.Values) []string {
+	if v.Num("exposure") == 0 && v.Num("contrast") == 1 && v.Num("brightness") == 0 && v.Num("gamma") == 1 {
+		return nil
+	}
+	k := correction(v)
+	return []string{c.curves(k, k, k)}
+}
+
 // videoEffect lowers catalogue effects that work on the source picture. Inputs
 // and outputs are planar RGBA.
-func videoEffect(typ string, num func(string) float64, str func(string) string, flag func(string) bool) []string {
+func (c *compiler) videoEffect(typ string, v effects.Values) []string {
+	num := v.Num
 	switch typ {
 	case "crop":
 		return []string{fmt.Sprintf("crop=w=max(1\\,round(iw*%s)):h=max(1\\,round(ih*%s)):x=iw*%s:y=ih*%s:exact=1",
 			fnum(1-num("left")-num("right")), fnum(1-num("top")-num("bottom")), fnum(num("left")), fnum(num("top")))}
 	case "flip":
 		var f []string
-		if flag("horizontal") {
+		if v.Bool("horizontal") {
 			f = append(f, "hflip")
 		}
-		if flag("vertical") {
+		if v.Bool("vertical") {
 			f = append(f, "vflip")
 		}
 		return f
 	case "color-correction":
-		var f []string
-		if num("exposure") != 0 || num("contrast") != 1 || num("brightness") != 0 || num("gamma") != 1 {
-			spec, _ := effects.Lookup(typ)
-			e := lutExpression(spec.Values(map[string]any{"exposure": num("exposure"), "contrast": num("contrast"), "brightness": num("brightness"), "gamma": num("gamma")}))
-			e = strings.ReplaceAll(e, ",", "\\,")
-			f = append(f, fmt.Sprintf("lutrgb=r=%s:g=%s:b=%s", e, e, e))
-		}
+		f := c.primary(v)
 		if s := num("saturation"); s != 1 {
 			f = append(f, "colorchannelmixer="+pairs(saturation(s), "=", ":"))
 		}
@@ -607,7 +652,7 @@ func videoEffect(typ string, num func(string) float64, str func(string) string, 
 		id := "0 0 0 0 1 0 0 0 0"
 		return []string{fmt.Sprintf("convolution=0m='%s':1m='%s':2m='%s':3m='%s':0rdiv=0.01:1rdiv=0.01:2rdiv=0.01:3rdiv=1", m, m, m, id)}
 	case "chroma-key":
-		return []string{"format=yuva444p", fmt.Sprintf("chromakey=0x%s:%s:%s", str("color")[1:], fnum(num("similarity")), fnum(num("blend"))), "format=gbrap"}
+		return []string{"format=" + yuva, fmt.Sprintf("chromakey=0x%s:%s:%s", v.Str("color")[1:], fnum(num("similarity")), fnum(num("blend"))), "format=" + rgba}
 	}
 	panic("render: no lowering for effect " + typ)
 }
@@ -619,34 +664,53 @@ var xfade = map[string]string{
 }
 
 // cut drops leading and trailing frames of a lone clip that fall outside the
-// rendered range before decoding them, unless a fade depends on them.
+// rendered range before decoding them.
 func (c *compiler) cut(l Layer) Layer {
 	if len(l.Clips) != 1 {
 		return l
 	}
 	n := l.Clips[0]
 	head := max(0, c.plan.From-l.Start)
-	for _, e := range n.Effects {
-		if e.Type == "fade" {
-			v := c.plan.effectValues(e)
-			head = min(head, n.Duration-min(n.Duration, int64(v.Num("outFrames"))))
-			if head < int64(v.Num("inFrames")) {
-				head = 0
-			}
-		}
-	}
 	end := min(l.Frames, c.plan.From+c.plan.Frames-l.Start)
 	n.First += head
 	n.Frames = end - head
 	return Layer{Track: l.Track, Start: l.Start + head, Frames: n.Frames, Clips: []ClipNode{n}}
 }
 
-// video builds the composite and returns its label.
-func (c *compiler) video() string {
-	set, fps := c.plan.Settings, c.plan.Settings.FrameRate
-	base := c.label("base")
-	c.chain("", []string{fmt.Sprintf("color=c=black:s=%dx%d:r=%s", set.Width, set.Height, fps), "format=gbrp", fmt.Sprintf("trim=end_frame=%d", c.plan.Frames)}, base)
-	for _, l := range c.plan.Layers {
+// source generates frames of one color.
+func (c *compiler) source(color string, frames int64) string {
+	out := c.label("s")
+	set := c.plan.Settings
+	c.chain("", []string{fmt.Sprintf("color=c=%s:s=%dx%d:r=%s", color, set.Width, set.Height, set.FrameRate), "format=" + rgba, fmt.Sprintf("trim=end_frame=%d", frames)}, out)
+	return out
+}
+
+// merge draws a picture with alpha over an opaque one of the same length.
+// FFmpeg's overlay filter does this too, but with 8 bits.
+func (c *compiler) merge(base, top string) string {
+	picture, alpha, mask, out := c.label("p"), c.label("a"), c.label("m"), c.label("o")
+	c.chain(top, []string{"split"}, picture+alpha)
+	// The mask's own alpha is 0, which keeps the base's: opaque.
+	c.chain(alpha, []string{"colorchannelmixer=rr=0:ra=1:gg=0:ga=1:bb=0:ba=1:aa=0"}, mask)
+	c.chain(base+picture+mask, []string{"maskedmerge"}, out)
+	return out
+}
+
+// track joins the layers of a track, which do not overlap, and the gaps between
+// them to one stream of exactly the rendered length.
+func (c *compiler) track(layers []Layer) string {
+	fps := c.plan.Settings.FrameRate
+	var parts strings.Builder
+	var n int
+	var pos int64 // rendered frames so far
+	add := func(label string) { parts.WriteString(label); n++ }
+	gap := func(until int64) {
+		if until > pos {
+			add(c.source("black@0", until-pos))
+			pos = until
+		}
+	}
+	for _, l := range layers {
 		l = c.cut(l)
 		cur := c.clip(l.Clips[0])
 		for i, x := range l.Transitions {
@@ -657,13 +721,35 @@ func (c *compiler) video() string {
 		}
 		first := max(0, c.plan.From-l.Start)
 		last := min(l.Frames, c.plan.From+c.plan.Frames-l.Start)
-		at := l.Start + first - c.plan.From
-		placed, out := c.label("l"), c.label("o")
-		c.chain(cur, []string{fmt.Sprintf("trim=start_frame=%d:end_frame=%d", first, last),
-			// Count in frames: dividing by TB can truncate to the frame before.
-			fmt.Sprintf("settb=%d/%d", fps.Den, fps.Num), fmt.Sprintf("setpts=PTS-STARTPTS+%d", at)}, placed)
-		c.chain(base+placed, []string{"overlay=format=gbrp:eof_action=pass"}, out)
-		base = out
+		gap(l.Start + first - c.plan.From)
+		if first > 0 || last < l.Frames {
+			out := c.label("l")
+			c.chain(cur, []string{fmt.Sprintf("trim=start_frame=%d:end_frame=%d", first, last), "setpts=PTS-STARTPTS"}, out)
+			cur = out
+		}
+		add(cur)
+		pos += last - first
+	}
+	gap(c.plan.Frames)
+	out := c.label("v")
+	f := []string{fmt.Sprintf("settb=%d/%d", fps.Den, fps.Num), "setpts=N"} // every part has an exact number of frames
+	if n > 1 {
+		f = append([]string{fmt.Sprintf("concat=n=%d", n)}, f...)
+	}
+	c.chain(parts.String(), f, out)
+	return out
+}
+
+// video builds the composite and returns its label.
+func (c *compiler) video() string {
+	base := c.source("black", c.plan.Frames)
+	for rest := c.plan.Layers; len(rest) > 0; {
+		n := 1
+		for n < len(rest) && rest[n].Track == rest[0].Track {
+			n++
+		}
+		base = c.merge(base, c.track(rest[:n]))
+		rest = rest[n:]
 	}
 	return c.captions(base)
 }
@@ -884,6 +970,6 @@ func audioRate(pr Preset, p *Plan) int {
 // Filters lists every FFmpeg filter the compiler can emit.
 func Filters() []string {
 	return strings.Fields(`acompressor adelay aformat afade afftdn alimiter amix apad aresample asetnsamples asetpts atempo atrim
-		chromakey color colorchannelmixer convolution crop ebur128 equalizer fade format fps gblur hflip highpass lowpass
-		lutrgb overlay pad pan rotate scale sendcmd setparams setpts setsar settb tpad transpose trim vflip volume xfade`)
+		chromakey color colorchannelmixer concat convolution crop ebur128 equalizer format fps gblur hflip highpass lowpass
+		lut1d maskedmerge pad pan rotate scale sendcmd setparams setpts setsar settb split tpad transpose trim vflip volume xfade`)
 }
