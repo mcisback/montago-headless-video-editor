@@ -424,6 +424,7 @@ func (a *app) mcpCmd() *cobra.Command {
 	serve.Flags().StringVar(&o.Transport, "transport", "stdio", "stdio or http")
 	serve.Flags().StringVar(&o.Listen, "listen", "127.0.0.1:8765", "address for http; anything but loopback needs MONTAGO_MCP_TOKEN")
 	serve.Flags().StringVar(&o.Workspace, "workspace", "", "directory the server may read and write (default the current directory)")
+	serve.Flags().BoolVar(&o.UserActors, "user-actors", false, "also let clients use the actors in the user's library")
 	serve.Flags().IntVar(&o.Parallel, "parallel-renders", 1, "renders to run at once")
 	return a.group("mcp", "Model Context Protocol server", serve)
 }

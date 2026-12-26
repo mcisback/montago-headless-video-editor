@@ -36,7 +36,9 @@ type Options struct {
 	Workspace string
 	Token     string
 	Parallel  int
-	Log       io.Writer
+	// UserActors lets clients use the user's actors, not only those of the project.
+	UserActors bool
+	Log        io.Writer
 }
 
 // Serve runs until ctx ends or the stdio client disconnects. Running renders
@@ -46,6 +48,7 @@ func Serve(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
+	eng.UserActors = o.UserActors
 	jobs := engine.NewJobs(eng, o.Parallel)
 	defer jobs.Close()
 	log := slog.New(slog.NewTextHandler(o.Log, nil))
@@ -114,7 +117,8 @@ const instructions = `Montago edits video projects. Typical flow: project_create
 Paths are relative to the workspace. Times need a unit: 90f, 1.5s, 500ms, 1m30s or HH:MM:SS:FF. Positions are timeline time; in and out points are source time.
 Use transaction_apply for several edits at once.
 Review before delivering: contact_sheet shows many frames at once, of a source or of the edit, render_export_frame one in detail, and render_check finds technical problems. Correct them and check again.
-Speech: media_transcribe, then transcript_inspect to read it, timeline_remove_words and timeline_remove_silence to cut it, caption_from_speech to caption it. Read montago://docs/editing for the editing model.`
+Speech: media_transcribe, then transcript_inspect to read it, timeline_remove_words and timeline_remove_silence to cut it, caption_from_speech to caption it.
+Actors: avatar_add registers a character from a picture, avatar_speak makes footage of it speaking as an ordinary asset for clip_add. Ask the user whether a person's likeness may be used; never assume it. Read montago://docs/editing for the editing model.`
 
 type server struct {
 	eng  *engine.Engine
@@ -131,6 +135,7 @@ func New(eng *engine.Engine, jobs *engine.Jobs, log *slog.Logger) *mcp.Server {
 		s.addOp(op)
 	}
 	s.addTools()
+	s.addAvatarTools()
 	s.addResources()
 	s.addPrompts()
 	return s.Server
@@ -417,7 +422,7 @@ func (s *server) addTools() {
 	tool(s, "render_start", "Start rendering in the background and return a job. Later edits do not affect it.", false, func(ctx context.Context, a renderArgs) (any, error) {
 		return s.jobs.Start(ctx, a.request())
 	})
-	tool(s, "render_status", "Show a background job, of a render, transcription or check, optionally waiting for it.", true, func(ctx context.Context, a jobArgs) (any, error) {
+	tool(s, "render_status", "Show a background job, of a render, transcription, check or generation, optionally waiting for it.", true, func(ctx context.Context, a jobArgs) (any, error) {
 		return s.jobs.Get(ctx, a.Project, a.Job, time.Duration(max(0, min(a.WaitSeconds, 50)))*time.Second)
 	})
 	tool(s, "render_cancel", "Cancel a background job.", false, func(ctx context.Context, a jobArgs) (any, error) { return s.jobs.Cancel(ctx, a.Project, a.Job) })
