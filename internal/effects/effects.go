@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/mcisback/montago-headless-video-editor/internal/color"
 	"github.com/mcisback/montago-headless-video-editor/internal/errs"
 )
 
@@ -17,7 +18,8 @@ const (
 	Audio = "audio"
 )
 
-// Param describes one parameter. Type is number, integer, boolean, color or enum.
+// Param describes one parameter. Type is number, integer, boolean, color, enum,
+// curve ("x,y x,y ...") or file (a path relative to the project file).
 type Param struct {
 	Name        string   `json:"name"`
 	Type        string   `json:"type"`
@@ -28,6 +30,7 @@ type Param struct {
 	Description string   `json:"description"`
 	// Animatable parameters accept keyframes.
 	Animatable bool `json:"animatable,omitempty"`
+	Required   bool `json:"required,omitempty"`
 }
 
 // Spec describes an effect or a transition.
@@ -58,6 +61,9 @@ func integer(name string, def, lo, hi float64, desc string) Param {
 func boolean(name string, desc string) Param {
 	return Param{Name: name, Type: "boolean", Default: false, Description: desc}
 }
+func curve(name, desc string) Param {
+	return Param{Name: name, Type: "curve", Default: "", Description: desc + `, as "0,0 0.5,0.6 1,1"`}
+}
 func enum(name, def, desc string, values ...string) Param {
 	return Param{Name: name, Type: "enum", Default: def, Values: values, Description: desc}
 }
@@ -86,6 +92,22 @@ var catalogue = []Spec{
 		anim("brightness", 0, -1, 1, "Added to every channel"),
 		anim("gamma", 1, 0.1, 10, "Above 1 lifts midtones"),
 		anim("saturation", 1, 0, 2, "0 is greyscale"),
+	}},
+	{Type: "white-balance", Kind: Video, Description: "Warm or cool the picture, keeping its brightness.", Params: []Param{
+		anim("temperature", 0, -100, 100, "Positive is warmer"),
+		anim("tint", 0, -100, 100, "Positive is towards magenta, negative towards green"),
+	}},
+	{Type: "color-wheels", Kind: Video, Description: "Lift, gamma and gain per channel, for shadows, midtones and highlights.", Params: []Param{
+		anim("liftRed", 0, -0.5, 0.5, "Moves black, keeps white; red channel"), anim("liftGreen", 0, -0.5, 0.5, "Moves black, keeps white; green channel"), anim("liftBlue", 0, -0.5, 0.5, "Moves black, keeps white; blue channel"),
+		anim("gammaRed", 1, 0.1, 10, "Above 1 lifts midtones; red channel"), anim("gammaGreen", 1, 0.1, 10, "Above 1 lifts midtones; green channel"), anim("gammaBlue", 1, 0.1, 10, "Above 1 lifts midtones; blue channel"),
+		anim("gainRed", 1, 0, 4, "Scales, keeps black; red channel"), anim("gainGreen", 1, 0, 4, "Scales, keeps black; green channel"), anim("gainBlue", 1, 0, 4, "Scales, keeps black; blue channel"),
+	}},
+	{Type: "curves", Kind: Video, Description: "Smooth tone curves through points; master applies before the channels.", Params: []Param{
+		curve("master", "All channels"), curve("red", "Red channel"), curve("green", "Green channel"), curve("blue", "Blue channel"),
+	}},
+	{Type: "lut", Kind: Video, Description: "Apply a 1D or 3D lookup table from a .cube file. Expects display-encoded Rec. 709 input.", Params: []Param{
+		{Name: "file", Type: "file", Default: "", Required: true, Description: ".cube file"},
+		num("strength", 1, 0, 1, "Blend with the picture before the table"),
 	}},
 	{Type: "blur", Kind: Video, Description: "Gaussian blur.", Params: []Param{anim("radius", 5, 0.1, 200, "Standard deviation in source pixels")}},
 	{Type: "sharpen", Kind: Video, Description: "3x3 sharpening.", Params: []Param{num("amount", 0.5, 0, 3, "Strength")}},
@@ -183,6 +205,11 @@ func (s Spec) CheckParams(params map[string]any) error {
 			return errs.New(errs.Validation, "effect %s, parameter %s: %s", s.Type, k, err)
 		}
 	}
+	for _, p := range s.Params {
+		if _, ok := params[p.Name]; p.Required && !ok {
+			return errs.New(errs.Validation, "effect %s needs the parameter %s", s.Type, p.Name)
+		}
+	}
 	return nil
 }
 
@@ -206,6 +233,18 @@ func (p Param) check(v any) error {
 	case "color":
 		if s, ok := v.(string); !ok || !colorRE.MatchString(s) {
 			return fmt.Errorf("expected #rrggbb, got %v", v)
+		}
+	case "curve":
+		s, ok := v.(string)
+		if !ok {
+			return fmt.Errorf("expected points as text, got %v", v)
+		}
+		if _, err := color.ParseCurve(s); err != nil {
+			return err
+		}
+	case "file":
+		if s, ok := v.(string); !ok || s == "" || strings.ContainsRune(s, 0) {
+			return fmt.Errorf("expected a path, got %v", v)
 		}
 	case "enum":
 		if s, ok := v.(string); !ok || !slices.Contains(p.Values, s) {

@@ -309,10 +309,16 @@ func TestWholeCatalogueRenders(t *testing.T) {
 	r.do("media_import", MediaImportArgs{Paths: []string{"s.mp4"}})
 	r.do("track_add", TrackAddArgs{Type: "video"})
 	r.do("track_add", TrackAddArgs{Type: "audio"})
+	os.WriteFile(filepath.Join(r.dir, "l.cube"), []byte("LUT_1D_SIZE 2\n0 0 0\n1 1 0.5\n"), 0o644)
 	for i, id := range []string{"a", "b"} {
 		r.do("clip_add", ClipAddArgs{Asset: "s.mp4", Track: "V1", AudioTrack: "A1", In: "1s", Duration: "10f", ID: id})
 		for _, s := range effects.List() {
 			params := map[string]any{}
+			for _, p := range s.Params {
+				if p.Type == "file" {
+					params[p.Name] = "l.cube"
+				}
+			}
 			if i == 1 { // every numeric parameter off its default
 				for _, p := range s.Params {
 					switch p.Type {
@@ -322,6 +328,8 @@ func TestWholeCatalogueRenders(t *testing.T) {
 						params[p.Name] = 3
 					case "boolean":
 						params[p.Name] = true
+					case "curve":
+						params[p.Name] = "0,0.1 0.5,0.4 1,1"
 					}
 				}
 			}

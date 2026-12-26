@@ -8,7 +8,7 @@ plain, diffable JSON.
 
 **Status: early.** Roadmap phases 1-3 work: multitrack editing, compositing,
 effects, transitions, audio mixing, undo, transactions, MCP and the SDK. Phase 4
-has begun with keyframes, titles and captions. Proxies, LUTs, nested sequences, interchange formats and AI providers do
+has begun with keyframes, titles, captions and color grading. Proxies, nested sequences, interchange formats and AI providers do
 **not** exist yet. [docs/FEATURES.md](docs/FEATURES.md) lists exactly what does.
 
 ## Install

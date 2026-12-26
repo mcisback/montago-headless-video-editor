@@ -10,6 +10,7 @@ import (
 	"github.com/mcisback/montago-headless-video-editor/internal/media"
 	"github.com/mcisback/montago-headless-video-editor/internal/project"
 	"github.com/mcisback/montago-headless-video-editor/internal/rational"
+	"github.com/mcisback/montago-headless-video-editor/internal/render"
 	"github.com/mcisback/montago-headless-video-editor/internal/timeline"
 )
 
@@ -565,6 +566,9 @@ func init() {
 		if err := spec.CheckParams(a.Params); err != nil {
 			return EffectResult{}, err
 		}
+		if err := e.importFiles(spec, a.Params, a.Params); err != nil {
+			return EffectResult{}, err
+		}
 		if spec.Unique && slices.ContainsFunc(c.Effects, func(x *project.Effect) bool { return x.Type == a.Type }) {
 			return EffectResult{}, errs.New(errs.Conflict, "clip %s already has a %s effect", c.ID, a.Type).WithHint("change it with effect update")
 		}
@@ -592,7 +596,10 @@ func init() {
 			}
 		}
 		spec, _ := effects.Lookup(fx.Type)
-		return EffectResult{c.ID, fx}, spec.CheckParams(fx.Params)
+		if err := spec.CheckParams(fx.Params); err != nil {
+			return EffectResult{}, err
+		}
+		return EffectResult{c.ID, fx}, e.importFiles(spec, fx.Params, a.Params)
 	})
 	define("effect_remove", "Remove an effect.", func(e *edit, a EffectArgs) (EffectResult, error) {
 		_, c, i, err := e.effect(a.Effect)
@@ -676,4 +683,24 @@ func set[T any](dst *T, v *T) {
 	if v != nil {
 		*dst = *v
 	}
+}
+
+// importFiles makes the file parameters named in given relative to the project,
+// and checks that the files can be used.
+func (e *edit) importFiles(spec effects.Spec, params, given map[string]any) error {
+	for _, p := range spec.Params {
+		path, ok := given[p.Name].(string)
+		if p.Type != "file" || !ok {
+			continue
+		}
+		abs, err := e.eng.Path(path)
+		if err != nil {
+			return err
+		}
+		if _, err := render.ReadLUT(abs); err != nil {
+			return err
+		}
+		params[p.Name] = e.relative(abs)
+	}
+	return nil
 }

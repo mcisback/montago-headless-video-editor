@@ -13,6 +13,8 @@ race:
 fuzz:
 	go test ./internal/project -run '^$$' -fuzz FuzzDecode -fuzztime 200000x
 	go test ./internal/rational -run '^$$' -fuzz FuzzParseFrames -fuzztime 1000000x
+	go test ./internal/captions -run '^$$' -fuzz FuzzParse -fuzztime 300000x
+	go test ./internal/color -run '^$$' -fuzz FuzzParseCube -fuzztime 300000x
 lint:
 	test -z "$$(gofmt -l .)"
 	go vet ./...

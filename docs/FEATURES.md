@@ -22,12 +22,13 @@ limits. **Planned**: absent; commands fail with `unsupported`.
 | | Custom anchor point, blend modes, masks, denoise, lens correction, stabilization, tracking, presets | Planned | |
 | Transitions | Dissolve, dips, wipes, slides, zoom, iris, audio crossfades | Yes | |
 | | Custom transitions | Planned | |
-| Keyframes | Transform, color correction, blur radius and audio gain; linear, hold, eased and Bézier; copy between clips | Yes | Animated size and position move in whole pixels |
+| Keyframes | Transform, color correction, white balance, wheels, blur radius and audio gain; linear, hold, eased and Bézier; copy between clips | Yes | Animated size and position move in whole pixels |
 | | Other parameters, animation presets | Planned | |
 | Color | Exposure, contrast, brightness, gamma, saturation | Yes | 16-bit processing, BT.709 output; `h265-10bit`, `prores` and `dnxhr-hqx` export 10 bits, `lossless` 16 |
 | | Sources above 8 bits | Yes | |
 | | HDR sources | Partial | Render with a warning; not tone-mapped |
-| | White balance, lift/gamma/gain, curves, LUTs, scopes, shot matching | Planned | |
+| | White balance, lift/gamma/gain wheels, curves, 1D and 3D `.cube` LUTs | Yes | Curves and LUTs cannot be animated |
+| | Scopes, log and camera color spaces, HDR output, shot matching | Planned | |
 | Audio | Mixing, gain, pan, fades, EQ, filters, compressor, denoise | Yes | Stereo |
 | | Loudness normalization | Yes | Ceiling limits sample peaks, not true peaks |
 | | Standalone limiter, ducking, buses, channel mapping, surround | Planned | |

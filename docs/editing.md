@@ -33,6 +33,10 @@ impossible removes it with a warning.
 **Effects** apply in stack order to the source picture. `transform` and `fade`
 always come last. `x` and `y` move the picture's centre in project pixels.
 
+**Grading** effects work on display-encoded Rec. 709 values in 16 bits, in stack
+order. Curves are points such as `"0,0 0.25,0.2 1,1"`; `master` applies before the
+channels. A `lut` file is referenced like media, relative to the project.
+
 **Keyframes** set a parameter at a time counted from the clip's start. The value
 holds before the first and after the last keyframe; `easing` shapes the way to the
 next one. `keyframe_add` with `opacity`, `x`, `y`, `scale` or `rotation` adds the

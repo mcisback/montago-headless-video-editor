@@ -68,7 +68,12 @@ exception: it is flattened to linear pieces and evaluated every 32 samples.
 apply unchanged. A caption track is one generated image stream however many cues it
 has. Text that needs shaping is refused rather than drawn wrongly.
 
-**D11. Dependencies.** cobra (CLI), the official MCP Go SDK, google/jsonschema-go
+**D11. Color math lives in Go.** Curves, wheels and LUT blending are computed in
+`internal/color` and handed to FFmpeg as lookup tables, so what a grade does is
+defined and tested in one place. Animation swaps tables, which is ten times faster
+than having FFmpeg evaluate expressions at 16 bits.
+
+**D12. Dependencies.** cobra (CLI), the official MCP Go SDK, google/jsonschema-go
 (argument schemas; already required by the MCP SDK) and santhosh-tekuri/jsonschema
 (project schema with good error locations), golang.org/x/image (fonts). OpenTelemetry is deferred until
 there is something to observe beyond logs.

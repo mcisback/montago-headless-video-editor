@@ -100,6 +100,9 @@ transcript, and never invent what is said.
 **Slow zoom.** Two `keyframe_add` on `scale`, for example 1 at `0` and 1.15 at the end,
 the first with `"easing": "ease-in-out"`.
 
+**Grading.** Work in this order, one effect each: `white-balance`, `color-correction` or
+`color-wheels`, `curves`, then a `lut` with `{"file": "look.cube", "strength": 0.7}`.
+
 ## Output and errors
 
 - `--json` prints one document to stdout: `{"ok": true, "data": ...}` or
@@ -108,7 +111,7 @@ the first with `"easing": "ease-in-out"`.
   failed, 8 unsupported, 9 forbidden.
 - Existing files are not replaced. Pass `--overwrite` only for files you made or the
   user agreed to replace.
-- `unsupported` means the feature does not exist yet, such as proxies, LUTs, speed ramps,
+- `unsupported` means the feature does not exist yet, such as proxies, speed ramps,
   reverse playback, nested sequences or AI generation. Say so rather than faking it.
 - Long render? Try a part first: `--from 10s --to 15s --preset draft`.
 

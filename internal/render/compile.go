@@ -6,6 +6,7 @@ import (
 	"image/draw"
 	"math"
 	"math/big"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -206,9 +207,9 @@ func (c *compiler) clip(n ClipNode) string {
 			matrix = "in_color_matrix=bt601"
 		}
 	}
+	converted := false
 	w, h := float64(v.Width), float64(v.Height)
 	var transform, fade *project.Effect // both always apply last
-	converted := false
 	for _, e := range n.Effects {
 		switch e.Type {
 		case "transform":
@@ -415,6 +416,38 @@ func correction(v effects.Values) color.Curve {
 	return color.Correction(v.Num("exposure"), v.Num("contrast"), v.Num("brightness"), v.Num("gamma"))
 }
 
+func wheels(v effects.Values) (r, g, b color.Curve) {
+	w := func(ch string) color.Curve {
+		return color.Wheel(v.Num("lift"+ch), v.Num("gamma"+ch), v.Num("gain"+ch))
+	}
+	return w("Red"), w("Green"), w("Blue")
+}
+
+func balance(v effects.Values) []string {
+	r, g, b := color.Balance(v.Num("temperature"), v.Num("tint"))
+	return []string{"rr", fnum(r), "gg", fnum(g), "bb", fnum(b)}
+}
+
+// ReadLUT loads a .cube file.
+func ReadLUT(path string) (*color.LUT, error) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil, errs.New(errs.NotFound, "lookup table %s does not exist", path)
+	}
+	if !st.Mode().IsRegular() || st.Size() > 128<<20 {
+		return nil, errs.New(errs.Media, "%s is not a usable .cube file", path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	l, err := color.ParseCube(data)
+	if err != nil {
+		return nil, errs.New(errs.Media, "cannot read %s: %s", path, err)
+	}
+	return l, nil
+}
+
 // curves applies per-channel curves through a table.
 func (c *compiler) curves(r, g, b color.Curve) string {
 	return "lut1d=file=" + c.file("cube", color.Table(r, g, b, 4096), nil)
@@ -486,6 +519,14 @@ func (c *compiler) animatedEffect(n ClipNode, typ string, v effects.Values) []st
 			}
 			return out
 		}), id+"="+pairs(saturation(v0.Num("saturation")), "=", ":"))
+	case "white-balance":
+		id := c.instance("colorchannelmixer")
+		return []string{c.animate(n, id, func(l float64) []string {
+			kv := balance(v.At(l))
+			return []string{kv[0] + " " + kv[1], kv[2] + " " + kv[3], kv[4] + " " + kv[5]}
+		}), id + "=" + pairs(balance(v0), "=", ":")}
+	case "color-wheels":
+		return c.animatedCurves(n, func(l float64) (r, g, b color.Curve) { return wheels(v.At(l)) })
 	case "blur":
 		id := c.instance("gblur")
 		return []string{c.animate(n, id, func(l float64) []string { return []string{"sigma " + fnum(v.At(l).Num("radius"))} }),
@@ -644,6 +685,28 @@ func (c *compiler) videoEffect(typ string, v effects.Values) []string {
 			f = append(f, "colorchannelmixer="+pairs(saturation(s), "=", ":"))
 		}
 		return f
+	case "white-balance":
+		return []string{"colorchannelmixer=" + pairs(balance(v), "=", ":")}
+	case "color-wheels":
+		return []string{c.curves(wheels(v))}
+	case "curves":
+		master, _ := color.ParseCurve(v.Str("master")) // validated
+		channel := func(name string) color.Curve {
+			k, _ := color.ParseCurve(v.Str(name))
+			return color.Then(master, k)
+		}
+		return []string{c.curves(channel("red"), channel("green"), channel("blue"))}
+	case "lut":
+		l, err := ReadLUT(v.Str("file"))
+		if err != nil {
+			c.file("cube", nil, err)
+			return nil
+		}
+		data, cube := l.Mix(num("strength"))
+		if cube {
+			return []string{"lut3d=file=" + c.file("cube", data, nil) + ":interp=tetrahedral"}
+		}
+		return []string{"lut1d=file=" + c.file("cube", data, nil)}
 	case "blur":
 		return []string{"gblur=sigma=" + fnum(num("radius"))}
 	case "sharpen":
@@ -971,5 +1034,5 @@ func audioRate(pr Preset, p *Plan) int {
 func Filters() []string {
 	return strings.Fields(`acompressor adelay aformat afade afftdn alimiter amix apad aresample asetnsamples asetpts atempo atrim
 		chromakey color colorchannelmixer concat convolution crop ebur128 equalizer format fps gblur hflip highpass lowpass
-		lut1d maskedmerge pad pan rotate scale sendcmd setparams setpts setsar settb split tpad transpose trim vflip volume xfade`)
+		lut1d lut3d maskedmerge pad pan rotate scale sendcmd setparams setpts setsar settb split tpad transpose trim vflip volume xfade`)
 }

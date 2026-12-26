@@ -23,7 +23,6 @@ Limits of finished features are in [docs/FEATURES.md](docs/FEATURES.md).
 - [x] Module path `github.com/mcisback/montago-headless-video-editor`
 - [x] CI passes on Linux, macOS and Windows for every push to `main`
 - [ ] Performance benchmarks; there are none
-- [ ] Add the caption parser's fuzz test to `make fuzz`
 
 ## Phase 1: core engine
 
@@ -88,7 +87,7 @@ Remaining, in this order:
 
 1. Color
    - [x] 16-bit working format; 10-bit and 16-bit export
-   - [ ] LUTs, RGB curves, white balance, lift/gamma/gain and wheels
+   - [x] LUTs, RGB curves, white balance, lift/gamma/gain wheels
    - [ ] Color space conversion, HDR
    - [ ] Waveform, histogram and vectorscope
 2. Audio

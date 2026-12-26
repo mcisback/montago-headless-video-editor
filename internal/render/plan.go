@@ -3,6 +3,7 @@
 package render
 
 import (
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -217,6 +218,10 @@ func BuildPlan(p *project.Project, seq *project.Sequence, r Range, resolve func(
 				}
 				l.Clips[i].Text = &t
 			}
+			var err error
+			if l.Clips[i].Effects, err = resolveFiles(c.Effects, resolve); err != nil {
+				return nil, err
+			}
 		}
 	}
 	for _, a := range plan.Audio {
@@ -234,6 +239,28 @@ func BuildPlan(p *project.Project, seq *project.Sequence, r Range, resolve func(
 	}
 	sort.Slice(plan.Assets, func(i, j int) bool { return plan.Assets[i].ID < plan.Assets[j].ID })
 	return plan, nil
+}
+
+// resolveFiles returns effects whose file parameters are absolute paths.
+func resolveFiles(list []*project.Effect, resolve func(string) (string, error)) ([]*project.Effect, error) {
+	out := slices.Clone(list)
+	for i, e := range list {
+		spec, _ := effects.Lookup(e.Type)
+		for _, p := range spec.Params {
+			if p.Type != "file" {
+				continue
+			}
+			abs, err := resolve(spec.Values(e.Params).Str(p.Name))
+			if err != nil {
+				return nil, err
+			}
+			fx := *out[i]
+			fx.Params = maps.Clone(fx.Params)
+			fx.Params[p.Name] = abs
+			out[i] = &fx
+		}
+	}
+	return out, nil
 }
 
 func node(c *project.Clip, before, after int64) ClipNode {
