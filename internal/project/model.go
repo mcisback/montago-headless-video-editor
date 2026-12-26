@@ -13,11 +13,13 @@ import (
 const SchemaVersion = 1
 
 type Project struct {
-	SchemaVersion int         `json:"schemaVersion"`
-	Name          string      `json:"name"`
-	Settings      Settings    `json:"settings"`
-	Assets        []*Asset    `json:"assets"`
-	Sequences     []*Sequence `json:"sequences"`
+	SchemaVersion int      `json:"schemaVersion"`
+	Name          string   `json:"name"`
+	Settings      Settings `json:"settings"`
+	// Providers are the project's preferred providers by capability.
+	Providers map[string]string `json:"providers,omitempty"`
+	Assets    []*Asset          `json:"assets"`
+	Sequences []*Sequence       `json:"sequences"`
 }
 
 type Settings struct {
@@ -34,11 +36,47 @@ const (
 )
 
 type Asset struct {
-	ID    string     `json:"id"`
-	Name  string     `json:"name,omitempty"`
-	Path  string     `json:"path"`
-	Type  string     `json:"type"`
-	Media *MediaInfo `json:"media,omitempty"`
+	ID        string     `json:"id"`
+	Name      string     `json:"name,omitempty"`
+	Path      string     `json:"path"`
+	Type      string     `json:"type"`
+	Media     *MediaInfo `json:"media,omitempty"`
+	Generated *Generated `json:"generated,omitempty"`
+}
+
+// Generated says how a synthetic asset was made.
+type Generated struct {
+	Kind          string        `json:"kind"`
+	Key           string        `json:"key"` // identifies the inputs
+	Actor         *ActorRef     `json:"actor,omitempty"`
+	Provider      string        `json:"provider"`
+	Model         string        `json:"model"`
+	Seed          int64         `json:"seed,omitempty"`
+	Emotion       string        `json:"emotion,omitempty"`
+	Deterministic bool          `json:"deterministic"`
+	Speech        *SpeechOrigin `json:"speech,omitempty"`
+	Audio         string        `json:"audio,omitempty"` // SHA-256 of the recording
+	Created       string        `json:"created"`
+	Likeness      string        `json:"likeness,omitempty"`
+	Restrictions  []string      `json:"restrictions,omitempty"`
+	Attribution   string        `json:"attribution,omitempty"`
+}
+
+// ActorRef is an actor as it was when footage was generated.
+type ActorRef struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Version int    `json:"version"`
+	Picture string `json:"picture"` // SHA-256 of the reference
+}
+
+// SpeechOrigin describes synthesized speech.
+type SpeechOrigin struct {
+	Provider   string `json:"provider"`
+	Model      string `json:"model,omitempty"`
+	Voice      string `json:"voice,omitempty"`
+	Text       string `json:"text"`
+	Characters int    `json:"characters,omitempty"` // sent to a paid service
 }
 
 // MediaInfo is probed at import. Rendering probes again, so it is advisory.

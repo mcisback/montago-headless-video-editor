@@ -65,6 +65,13 @@
       "items": {
         "$ref": "#/$defs/sequence"
       }
+    },
+    "providers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Preferred provider of generated media by capability, such as speech or talking. It never permits an external service"
     }
   },
   "$defs": {
@@ -121,6 +128,9 @@
         },
         "media": {
           "$ref": "#/$defs/media"
+        },
+        "generated": {
+          "$ref": "#/$defs/generated"
         }
       }
     },
@@ -668,6 +678,116 @@
               }
             }
           }
+        }
+      }
+    },
+    "generated": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How a synthetic asset was made",
+      "required": [
+        "kind",
+        "key",
+        "provider",
+        "model",
+        "deterministic",
+        "created"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "talking"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "description": "Identifies the inputs, so that the same request reuses the asset"
+        },
+        "actor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "name",
+            "version",
+            "picture"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "picture": {
+              "type": "string",
+              "description": "SHA-256 of the reference used"
+            }
+          }
+        },
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "emotion": {
+          "type": "string"
+        },
+        "deterministic": {
+          "type": "boolean"
+        },
+        "speech": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "provider",
+            "text"
+          ],
+          "properties": {
+            "provider": {
+              "type": "string"
+            },
+            "model": {
+              "type": "string"
+            },
+            "voice": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "characters": {
+              "type": "integer",
+              "description": "Sent to a paid service"
+            }
+          }
+        },
+        "audio": {
+          "type": "string",
+          "description": "SHA-256 of the voice recording"
+        },
+        "created": {
+          "type": "string"
+        },
+        "likeness": {
+          "type": "string"
+        },
+        "restrictions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "attribution": {
+          "type": "string"
         }
       }
     }
