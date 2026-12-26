@@ -48,6 +48,10 @@ type MediaInfo struct {
 	Fingerprint string             `json:"fingerprint,omitempty"`
 	Video       *VideoStream       `json:"video,omitempty"`
 	Audio       *AudioStream       `json:"audio,omitempty"`
+	// Origin is where source time 0 lies, in seconds after the start FFmpeg reports.
+	// It is less than a frame, and is not stored because it depends on the FFmpeg
+	// version. Nil means 0.
+	Origin *big.Rat `json:"-"`
 }
 
 type VideoStream struct {

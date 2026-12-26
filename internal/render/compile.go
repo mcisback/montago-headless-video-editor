@@ -96,6 +96,9 @@ func (c *compiler) open(a PlanAsset, n ClipNode) (int, *big.Rat) {
 	if t0.Sign() < 0 { // rounding of handles at odd speeds
 		t0 = new(big.Rat)
 	}
+	if a.Media.Origin != nil {
+		t0 = rational.Add(t0, micros(a.Media.Origin))
+	}
 	length := micros(rational.Quo(rational.Mul(rational.Int(n.Frames), speed), fps.Rat()))
 	var opts []string
 	seek := max(0, rational.Floor(t0)-preRoll)

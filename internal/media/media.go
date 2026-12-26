@@ -139,6 +139,7 @@ func Probe(ctx context.Context, t *ffmpeg.Tools, path string) (*project.MediaInf
 				v.VariableRate = q > 1.01 || q < 0.99
 			}
 			info.Video = v
+			info.Origin = origin(decimal(s.Start), start, v.FrameRate)
 			if d := decimal(s.Duration); d != nil && d.Sign() > 0 {
 				vdur = d
 				if b := decimal(s.Start); b != nil && start != nil {
@@ -167,6 +168,9 @@ func Probe(ctx context.Context, t *ffmpeg.Tools, path string) (*project.MediaInf
 		// Audio padding at the end of a file must not count as picture.
 		if vdur != nil {
 			dur = vdur
+			if info.Origin != nil {
+				dur = rational.Sub(dur, info.Origin)
+			}
 		}
 	}
 	if dur == nil || dur.Sign() <= 0 {
@@ -179,6 +183,29 @@ func Probe(ctx context.Context, t *ffmpeg.Tools, path string) (*project.MediaInf
 	}
 	info.Duration = &r
 	return info, typ, nil
+}
+
+// origin returns where source time 0 must lie for pictures to start on whole
+// frames. Sound often starts a few milliseconds before the picture, because of
+// encoder delay. FFmpeg counts from the first of them, which puts every frame just
+// after its place, where the one before it would be shown instead. Whole frames of
+// delay are kept: such a picture does start later.
+func origin(video, file *big.Rat, fps *rational.Rational) *big.Rat {
+	if video == nil || file == nil || fps == nil {
+		return nil
+	}
+	late := rational.Sub(video, file)
+	if late.Sign() <= 0 {
+		return nil
+	}
+	frame := rational.Quo(rational.Int(1), fps.Rat())
+	part := rational.Sub(late, rational.Mul(rational.Int(rational.Floor(rational.Quo(late, frame))), frame))
+	// Containers round times to milliseconds.
+	ms := big.NewRat(1, 1000)
+	if part.Cmp(ms) <= 0 || rational.Sub(frame, part).Cmp(ms) <= 0 {
+		return nil
+	}
+	return part
 }
 
 func known(s string) string {
@@ -293,16 +320,23 @@ func Analyze(ctx context.Context, t *ffmpeg.Tools, path string, info *project.Me
 		err = ffmpeg.Exec(ctx, t.FFmpeg, args, &out, &log)
 		return out.String(), log.String(), err
 	}
-	total := 0.0
+	total, zero := 0.0, 0.0
 	if info.Duration != nil {
 		total = info.Duration.Float()
+	}
+	if info.Origin != nil {
+		zero, _ = info.Origin.Float64()
+	}
+	sec := func(s string) float64 {
+		v, _ := strconv.ParseFloat(s, 64)
+		return max(0, v-zero)
 	}
 	ranges := func(re *regexp.Regexp, s string) []Range {
 		out := []Range{}
 		for _, m := range re.FindAllStringSubmatch(s, -1) {
-			v, _ := strconv.ParseFloat(m[2], 64)
+			v := sec(m[2])
 			if m[1] == "start" {
-				out = append(out, NewRange(max(0, v), total, fps))
+				out = append(out, NewRange(v, total, fps))
 			} else if len(out) > 0 {
 				out[len(out)-1] = NewRange(out[len(out)-1].StartSec, v, fps)
 			}
@@ -330,12 +364,10 @@ func Analyze(ctx context.Context, t *ffmpeg.Tools, path string, info *project.Me
 			res.Freeze = ranges(freezeRE, s)
 		}
 		for _, m := range blackRE.FindAllStringSubmatch(s, -1) {
-			a, _ := strconv.ParseFloat(m[1], 64)
-			b, _ := strconv.ParseFloat(m[2], 64)
-			res.Black = append(res.Black, NewRange(a, b, fps))
+			res.Black = append(res.Black, NewRange(sec(m[1]), sec(m[2]), fps))
 		}
 		for _, m := range sceneRE.FindAllStringSubmatch(printed, -1) {
-			a, _ := strconv.ParseFloat(m[1], 64)
+			a := sec(m[1])
 			b, _ := strconv.ParseFloat(m[2], 64)
 			res.Scenes = append(res.Scenes, Scene{NewRange(a, a, fps).StartFrames, a, b})
 		}
