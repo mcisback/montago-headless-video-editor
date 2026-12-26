@@ -825,6 +825,36 @@ usable as `in` and `out`. `timeline transcript` gives what is heard after the ed
 timeline positions. Long transcripts come in parts: continue with `--from` and the
 returned `next`. Words with low `confidence` are the ones to check with the user.
 
+## Virtual actors
+
+An actor is a character registered from a picture. Montago can make footage of it
+speaking a text, or following a recorded voice, and adds it to the project as an asset.
+
+```bash
+montago provider list
+montago avatar add oliver.png --name Oliver --description 'Friendly teacher'
+montago avatar update Oliver --likeness fictional
+montago avatar voice set Oliver --provider say --voice Daniel
+montago avatar speak Oliver --text 'Hello, I am Oliver.' --dry-run
+montago avatar speak Oliver --audio lesson.wav --output lesson.mp4
+montago media contact-sheet lesson.mp4 --output lesson.jpg
+```
+
+- `likeness` says whether the person shown may be animated: `fictional`, `self`,
+  `public_domain`, or `authorized` with `--consent`. Ask the user. Never state it
+  yourself, also not to get past an error.
+- If the picture shows several people, `montago avatar faces group.jpg --output faces.jpg`
+  numbers them from the left. Ask who is meant, then use `--face`.
+- `provider list` shows what is ready. If several could do it, Montago lists them: ask
+  the user, then pass `--provider` or `--speech-provider`. If one is not set up or not
+  allowed, tell the user what the hint says; do not set up or allow providers on your own.
+- A character without a human face needs `--face-type other` and a second picture with an
+  open mouth, added with `montago avatar reference add Robo open.png --role mouth_open`.
+- Generation with a model can take ten minutes for each minute of speech. The same request
+  returns the existing asset at once; `--seed` gives another take.
+- For a conversation, make each line separately and cut between the actors.
+- Only the head moves. There is no walking, gesturing or several people in one picture.
+
 ## Checking your work
 
 Start with the automatic check and a contact sheet:
@@ -899,8 +929,8 @@ corrections, show the user the error.
 
 ## Limits
 
-These do not exist yet. Say so if the user asks for them: AI generation of speech, music
-or pictures; telling speakers apart; reading text in pictures and object recognition;
+These do not exist yet. Say so if the user asks for them: generating music, sound
+effects, pictures or video other than speaking actors; cloning voices; telling speakers apart; reading text in pictures and object recognition;
 automatic ducking; speed ramps, reverse and multicam; masks,
 blend modes, stabilization and tracking; nested sequences; proxies;
 HDR output and camera log conversion; transparent output; image sequences; surround
@@ -911,7 +941,7 @@ sound; exchange with other editors (OpenTimelineIO, EDL, XML).
 If you have montago as MCP tools rather than a shell, everything above applies. Each
 operation is a tool of the same name, with `project` and `dryRun` as extra arguments,
 and `transaction_apply` runs several. `render_start` works in the background: follow it
-with `render_status`. `media_transcribe` and `render_check` are jobs too, and usually
+with `render_status`. `media_transcribe`, `render_check` and `avatar_speak` are jobs too, and usually
 finish within the call; if the state is still `running`, use `render_status` with the
 job's id. `contact_sheet`, `render_export_frame` and `render_scope` return images you can
 look at directly. `transcript_inspect` returns what is said, in a source or on the
