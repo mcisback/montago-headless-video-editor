@@ -382,6 +382,14 @@ also sound effects. The keyframes do not follow later edits: do this near the en
 again after changing the voice or the music, which replaces them. Any sound above
 `silenceDb` counts, not only speech, so a noisy recording needs a higher value.
 
+A **bus** processes several audio tracks as one, such as all voices:
+`montago bus add A1 A2 --id voices`, then `montago bus effect voices compressor`. The
+tracks are mixed, go through the bus's effects in order and its `gainDb`, and then join
+the other tracks. Use it when tracks need the same treatment or one common level; for a
+single clip use `effect_add`. `effect_update` and `effect_remove` also change the effects
+of a bus. `duck` and `audio-fade` cannot go on a bus, and a bus has no keyframes.
+`track_update` with `bus` moves a track; an empty value sends it straight to the master.
+
 `channels` repairs recordings with the voice on one side only: `"use": "left"` puts the
 left side on both. It can also use `right`, `swap` the sides, or mix them to `mono`.
 
@@ -563,6 +571,28 @@ and goes down by another 12 dB while there is sound on the voice track.
   {"op": "clip_add", "args": {"asset": "music.wav", "track": "A2", "at": "0", "duration": "7s", "id": "music"}},
   {"op": "effect_add", "args": {"clip": "music", "type": "gain", "params": {"db": -8}}},
   {"op": "audio_duck", "args": {"tracks": ["A2"], "voice": ["A1"], "db": -12}},
+  {"op": "audio_normalize", "args": {"targetLufs": -16}}
+]
+```
+
+### Two voices with one sound, over music
+
+Both voices go through the same compressor and get one level. The second voice was
+recorded on the left side only.
+
+```json
+[
+  {"op": "track_add", "args": {"type": "audio", "name": "host"}},
+  {"op": "track_add", "args": {"type": "audio", "name": "guest"}},
+  {"op": "track_add", "args": {"type": "audio", "name": "music"}},
+  {"op": "clip_add", "args": {"asset": "a.mp4", "track": "A1", "at": "0", "out": "3s"}},
+  {"op": "clip_add", "args": {"asset": "b.mp4", "track": "A2", "at": "3s", "out": "3s", "id": "guest"}},
+  {"op": "effect_add", "args": {"clip": "guest", "type": "channels", "params": {"use": "left"}}},
+  {"op": "clip_add", "args": {"asset": "music.wav", "track": "A3", "at": "0", "duration": "6s"}},
+  {"op": "bus_add", "args": {"tracks": ["A1", "A2"], "id": "voices", "gainDb": 2}},
+  {"op": "bus_effect_add", "args": {"bus": "voices", "type": "highpass", "params": {"frequency": 80}}},
+  {"op": "bus_effect_add", "args": {"bus": "voices", "type": "compressor", "params": {"thresholdDb": -20, "ratio": 3}}},
+  {"op": "audio_duck", "args": {"tracks": ["A3"], "voice": ["A1", "A2"]}},
   {"op": "audio_normalize", "args": {"targetLufs": -16}}
 ]
 ```
@@ -939,7 +969,7 @@ corrections, show the user the error.
 
 These do not exist yet. Say so if the user asks for them: generating music, sound
 effects, pictures or video other than speaking actors; cloning voices; telling speakers apart; reading text in pictures and object recognition;
-audio buses; speed ramps, reverse and multicam; masks,
+sidechain compression; speed ramps, reverse and multicam; masks,
 blend modes, stabilization and tracking; nested sequences; proxies;
 HDR output and camera log conversion; transparent output; image sequences; surround
 sound; exchange with other editors (OpenTimelineIO, EDL, XML).

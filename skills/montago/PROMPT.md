@@ -64,6 +64,8 @@ RECIPES
   montago timeline remove-words um uh --all
   montago timeline remove-ranges 12s-15.5s
 - Music under speech: montago audio duck A2 --voice A1; run it again after later edits.
+- Several voices, one sound: montago bus add A1 A2 --id voices, then
+  montago bus effect voices compressor
 - Captions: montago caption from-speech after transcribing, or
   montago caption import subs.srt --language en
   If transcription is not available, ask me for subtitles; never invent speech.

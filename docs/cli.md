@@ -14,6 +14,7 @@
 | `keyframe` | `add`, `remove`, `copy` |
 | `caption` | `from-speech`, `import`, `export`, `list`, `add`, `update`, `remove`, `style`, `remove-track` |
 | `transition` | `add`, `remove`, `list` |
+| `bus` | `add`, `update`, `remove`, `effect` |
 | `audio` | `duck`, `normalize`, `limit`, `master-gain` |
 | `marker` | `add`, `remove` |
 | `avatar` | `add`, `list`, `inspect`, `update`, `copy`, `remove`, `faces`, `reference`, `voice`, `export`, `import`, `speak`; see [virtual actors](avatars.md) |

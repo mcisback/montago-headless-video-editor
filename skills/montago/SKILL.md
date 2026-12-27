@@ -107,6 +107,10 @@ user what is missing; never invent what is said.
 **Music under speech.** `montago audio duck A2 --voice A1` lowers the music on A2 while
 there is sound on A1. Do it near the end, and again after changing either track.
 
+**Several voices, one sound.** `montago bus add A1 A2 --id voices`, then
+`montago bus effect voices compressor`. Voice on one side only: `montago effect add CLIP
+channels --params '{"use":"left"}'`.
+
 **Captions.** After transcribing, `montago caption from-speech`; or
 `montago caption import subs.srt --language en`. Then for example
 `montago caption style caption_001 --position bottom --size 60`. `--mode embed` makes them

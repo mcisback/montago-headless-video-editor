@@ -36,8 +36,9 @@ limits. **Planned**: absent; commands fail with `unsupported`.
 | | Loudness normalization | Yes | |
 | | True-peak limiter, with or without normalization | Yes | Within 0.2 dB of the ceiling in tests, 0.4 dB for white noise; lossy encoding can add some |
 | | Lowering music under a voice | Yes | Keyframes from the voice's level; run again after later edits |
+| | Buses: several tracks with common effects, gain and mute | Yes | One level, no sends; no keyframes on a bus |
 | | Left, right, swapped or mono from a stereo sound | Yes | |
-| | Sidechain compression, buses, other channel mapping, surround | Planned | |
+| | Sidechain compression, sends, other channel mapping, surround | Planned | |
 | Text | Image overlays, watermarks | Yes | |
 | | Titles: font files, wrapping, alignment, outline, shadow, box, animation | Yes | Built-in font covers Latin, Greek, Cyrillic |
 | | Scripts needing shaping or right-to-left layout (Arabic, Hebrew, Devanagari, Thai, ...) | Planned | Refused when burned in; embedded captions accept them |
