@@ -74,6 +74,8 @@ RECIPES
   Ask me whether the person may be animated, and which provider to use if montago asks.
 - Vertical video: use a 1080x1920 project and add a transform effect with
   {"fit": "cover"} to the footage. Change x to keep the subject in frame.
+- Entrances and exits: montago animation add title pop --when both; also fade, slide,
+  zoom, bounce, spin; shake and pulse take --at. Do this after placing and trimming.
 - Slow zoom: keyframes on scale, 1 at 0 and 1.15 at the end of the clip.
 - Color: effects white-balance, color-correction, curves, and lut with a .cube file.
   montago render scope --at 3s --json reports lost shadows and highlights.

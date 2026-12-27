@@ -11,6 +11,7 @@
 | `clip` | `add`, `trim`, `split`, `move`, `remove`, `duplicate`, `slip`, `roll`, `slide`, `speed`, `update`, `link`, `unlink` |
 | `title` | `add`, `update` |
 | `effect` | `add`, `update`, `remove`, `list` |
+| `animation` | `add` |
 | `keyframe` | `add`, `remove`, `copy` |
 | `caption` | `from-speech`, `import`, `export`, `list`, `add`, `update`, `remove`, `style`, `remove-track` |
 | `transition` | `add`, `remove`, `list` |

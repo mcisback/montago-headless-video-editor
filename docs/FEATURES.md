@@ -25,7 +25,8 @@ limits. **Planned**: absent; commands fail with `unsupported`.
 | Transitions | Dissolve, dips, wipes, slides, zoom, iris, audio crossfades | Yes | |
 | | Custom transitions | Planned | |
 | Keyframes | Transform, color correction, white balance, wheels, blur radius and audio gain; linear, hold, eased and Bézier; copy between clips | Yes | Animated size and position move in whole pixels |
-| | Other parameters, animation presets, text animation, motion paths, motion blur | Planned | |
+| | Presets: fade, slide, zoom, pop, bounce, spin, shake, pulse | Yes | Written as keyframes, so they can be changed |
+| | Other parameters, text animation, motion paths, motion blur | Planned | |
 | Color | Exposure, contrast, brightness, gamma, saturation | Yes | 16-bit processing, BT.709 output; `h265-10bit`, `prores` and `dnxhr-hqx` export 10 bits, `lossless` 16 |
 | | Sources above 8 bits | Yes | |
 | | HDR sources (PQ, HLG) and BT.2020 | Yes | Converted to SDR BT.709 with highlights rolled off; mastering metadata is not used |

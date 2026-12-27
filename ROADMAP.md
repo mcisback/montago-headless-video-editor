@@ -32,7 +32,7 @@ came first.
 | 2 | Speech recognition and transcript-driven editing | **In progress**: local recognition, cutting by words and silence, captions done; speakers and hosted recognition missing |
 | 3 | Provider system and virtual actors | **Alpha**: registry, permissions, actors and talking footage done; body movement, scenes and voice creation missing |
 | 4 | Automatic mixing | **Done**: ducking, true-peak limiting and buses |
-| 5 | Motion graphics and nested sequences | |
+| 5 | Motion graphics and nested sequences | **In progress**: animation presets done; text animation and nested sequences missing |
 | 6 | More high-level edits: revision preconditions, checkpoints, change summaries | |
 | 7 | Production workflows: manifests, templates, variants, configurable checks | |
 | 8 | Advanced features and performance: render cache, tracking, interchange | |
@@ -137,7 +137,7 @@ Remaining, in this order:
    - [ ] ASS import and export
    - [ ] Reusable graphic templates
 5. Animation
-   - [ ] Presets for entrances, exits and emphasis: fade, slide, zoom, pop, bounce, spin, shake, pulse
+   - [x] Presets for entrances, exits and emphasis: fade, slide, zoom, pop, bounce, spin, shake, pulse
    - [ ] Slow zoom and pan (Ken Burns) as one operation
    - [ ] Text animation: typewriter, by word, by line; word-highlighted captions
    - [ ] Keyframes on the remaining parameters

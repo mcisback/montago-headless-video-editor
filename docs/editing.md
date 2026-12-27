@@ -59,6 +59,9 @@ belongs to a clip if its middle does.
 **Captions** sit above all tracks at sequence times. Only the three operations above
 move them, so add them after the cut is final. A track is burned in, embedded or off.
 
+**Animation presets.** `animation_add` writes keyframes relative to the value a parameter
+has at rest. It refuses to write over other keyframes unless `replace` is set.
+
 **Buses.** An audio track goes to the master or to one bus. Order: clip effects, track
 gain, bus effects, bus gain, master gain, limiter. A muted bus silences its tracks, and
 removing a bus sends them to the master.

@@ -479,6 +479,22 @@ A missing transform, color-correction, blur or gain effect is added for you, so
 `"param": "opacity"` works on any video clip and `"param": "db"` on any audio clip. If
 several effects of a clip have the parameter, name one with `effect`.
 
+**Presets.** `animation_add` writes the keyframes for common movements of a video,
+picture or title:
+
+| Preset | Movement |
+|---|---|
+| `fade`, `zoom`, `pop`, `spin` | Appear; `zoom` grows a little, `pop` overshoots, `spin` turns half around |
+| `slide`, `bounce` | Come from a `side` outside the picture |
+| `shake`, `pulse` | Draw attention `at` a time in the clip |
+
+`when` is `in`, `out` or `both`; leaving is entering backwards. `duration` is the length of
+each movement. The clip ends up where it was placed, so set position and scale first. Add
+exits after the final trim, because they stay on the frames where they were written. To
+change an animation, repeat it with `replace`, which removes all keyframes of the
+parameters it uses, also those of other presets. One restrained preset for all titles
+looks better than many different ones.
+
 Use a small number of keyframes with `ease-in-out` or `ease-out`. Entrances take 300 to
 600 ms. Slow zooms go from 1 to about 1.1 or 1.15 over the clip. Trimming a clip keeps
 animation on the same content, and changing speed stretches it. `keyframe_copy` copies
@@ -702,8 +718,7 @@ above and below. To fill each half, crop the sides and use scale 1 instead.
 
 ### Name title that slides in
 
-A lower third: text in a box that slides in from the left and out again. `hold` is not
-needed between the middle keyframes because their values are the same.
+A lower third: text in a box that slides in from the left and out again.
 
 ```json
 [
@@ -711,10 +726,7 @@ needed between the middle keyframes because their values are the same.
   {"op": "track_add", "args": {"type": "video"}},
   {"op": "clip_add", "args": {"asset": "a.mp4", "track": "V1", "out": "6s"}},
   {"op": "title_add", "args": {"text": "Alex Example\nDirector", "track": "V2", "at": "1s", "duration": "4s", "id": "name", "size": 56, "align": "left", "background": "#101828d0", "padding": 24, "x": -600, "y": 360}},
-  {"op": "keyframe_add", "args": {"clip": "name", "param": "x", "at": "0", "value": -1400, "easing": "ease-out"}},
-  {"op": "keyframe_add", "args": {"clip": "name", "param": "x", "at": "500ms", "value": -600}},
-  {"op": "keyframe_add", "args": {"clip": "name", "param": "x", "at": "3500ms", "value": -600, "easing": "ease-in"}},
-  {"op": "keyframe_add", "args": {"clip": "name", "param": "x", "at": "4s", "value": -1400}}
+  {"op": "animation_add", "args": {"clip": "name", "preset": "slide", "when": "both", "side": "left"}}
 ]
 ```
 

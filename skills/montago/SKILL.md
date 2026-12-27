@@ -130,6 +130,10 @@ technical error, not that the edit is good: look at a contact sheet too.
 **Vertical version.** Use a 1080x1920 project and give the footage a `transform` with
 `"fit": "cover"`, moving `x` to keep the subject in frame. Check frames to choose it.
 
+**Entrances and exits.** `montago animation add title pop`, or `slide --side left --when
+both`; also `fade`, `zoom`, `bounce`, `spin`, and `shake` or `pulse --at 2s`. Add them after
+placing and trimming the clip.
+
 **Slow zoom.** Two `keyframe_add` on `scale`, for example 1 at `0` and 1.15 at the end,
 the first with `"easing": "ease-in-out"`.
 
