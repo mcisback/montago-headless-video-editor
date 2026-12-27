@@ -846,7 +846,8 @@ func tempo(speed float64) []string {
 	return f
 }
 
-func audioEffect(typ string, num func(string) float64) []string {
+func (c *compiler) audioEffect(typ string, v effects.Values) []string {
+	num := v.Num
 	switch typ {
 	case "gain", "duck":
 		return []string{"volume=" + fnum(num("db")) + "dB"}
@@ -861,7 +862,9 @@ func audioEffect(typ string, num func(string) float64) []string {
 		return []string{fmt.Sprintf("acompressor=threshold=%s:ratio=%s:attack=%s:release=%s:makeup=%s", fnum(dbToLinear(num("thresholdDb"))),
 			fnum(num("ratio")), fnum(num("attackMs")), fnum(num("releaseMs")), fnum(dbToLinear(num("makeupDb"))))}
 	case "denoise":
-		return []string{"afftdn=nr=" + fnum(num("reductionDb"))}
+		// The filter works in steps of an eightieth of a second and is two steps late.
+		late := c.plan.Settings.SampleRate / 80 * 2
+		return []string{fmt.Sprintf("apad=pad_len=%d", late), "afftdn=nr=" + fnum(num("reductionDb")), fmt.Sprintf("atrim=start_sample=%d", late), "asetpts=N/SR/TB"}
 	}
 	panic("render: no lowering for effect " + typ)
 }
@@ -902,7 +905,7 @@ func (c *compiler) audioItem(it AudioItem) string {
 			continue
 		}
 		if e.Type != "audio-fade" {
-			f = append(f, audioEffect(e.Type, v.Num)...)
+			f = append(f, c.audioEffect(e.Type, v)...)
 			continue
 		}
 		if k := min(int64(v.Num("inFrames")), it.Duration); k > 0 {
