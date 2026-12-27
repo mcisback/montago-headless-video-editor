@@ -382,6 +382,9 @@ also sound effects. The keyframes do not follow later edits: do this near the en
 again after changing the voice or the music, which replaces them. Any sound above
 `silenceDb` counts, not only speech, so a noisy recording needs a higher value.
 
+`channels` repairs recordings with the voice on one side only: `"use": "left"` puts the
+left side on both. It can also use `right`, `swap` the sides, or mix them to `mono`.
+
 Tracks are added together without automatic gain. Loud material on several tracks can
 clip, which `audio_normalize` also prevents.
 

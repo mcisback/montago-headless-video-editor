@@ -849,6 +849,8 @@ func tempo(speed float64) []string {
 func (c *compiler) audioEffect(typ string, v effects.Values) []string {
 	num := v.Num
 	switch typ {
+	case "channels":
+		return []string{"pan=stereo|" + map[string]string{"left": "c0=c0|c1=c0", "right": "c0=c1|c1=c1", "swap": "c0=c1|c1=c0", "mono": "c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1"}[v.Str("use")]}
 	case "gain", "duck":
 		return []string{"volume=" + fnum(num("db")) + "dB"}
 	case "pan":
