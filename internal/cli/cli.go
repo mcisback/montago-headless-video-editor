@@ -85,7 +85,7 @@ func usage(err error) error {
 
 func (a *app) root() *cobra.Command {
 	root := a.group("montago", "Headless non-linear video editor",
-		a.projectCmd(), a.mediaCmd(), a.timelineCmd(), a.trackCmd(), a.clipCmd(), a.titleCmd(), a.effectCmd(), a.keyframeCmd(), a.transitionCmd(), a.captionCmd(),
+		a.projectCmd(), a.mediaCmd(), a.timelineCmd(), a.trackCmd(), a.clipCmd(), a.titleCmd(), a.effectCmd(), a.animationCmd(), a.keyframeCmd(), a.transitionCmd(), a.captionCmd(),
 		a.busCmd(), a.audioCmd(), a.markerCmd(), a.avatarCmd(), a.providerCmd(), a.jobCmd(), a.renderCmd(), a.transactionCmd(), a.mcpCmd(), a.instructionsCmd(), a.doctorCmd())
 	root.Version = engine.Version
 	root.SilenceErrors, root.SilenceUsage = true, true

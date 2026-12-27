@@ -54,6 +54,7 @@ type (
 	RemoveRanges      = engine.RemoveRangesArgs
 	RemoveSilence     = engine.RemoveSilenceArgs
 	AudioDuck         = engine.AudioDuckArgs
+	AnimationAdd      = engine.AnimationAddArgs
 	BusAdd            = engine.BusAddArgs
 	BusEffectAdd      = engine.BusEffectAddArgs
 	Bus               = engine.BusResult
@@ -228,6 +229,12 @@ func (p *Project) SplitClip(ctx context.Context, a ClipSplit) (left, right []Cli
 
 func (p *Project) AddEffect(ctx context.Context, a EffectAdd) (*Effect, error) {
 	r, err := one[engine.EffectResult](ctx, p, "effect_add", a)
+	return r.Effect, err
+}
+
+// AddAnimation animates a clip by a preset. It writes keyframes on the clip's transform.
+func (p *Project) AddAnimation(ctx context.Context, a AnimationAdd) (*Effect, error) {
+	r, err := one[engine.EffectResult](ctx, p, "animation_add", a)
 	return r.Effect, err
 }
 

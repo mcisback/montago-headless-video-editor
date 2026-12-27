@@ -263,6 +263,10 @@ func (a *app) titleCmd() *cobra.Command {
 	return a.group("title", "Text clips", a.op("add text", "title_add"), a.op("update clip", "title_update"))
 }
 
+func (a *app) animationCmd() *cobra.Command {
+	return a.group("animation", "Animate how clips enter, leave or draw attention", a.op("add clip preset", "animation_add"))
+}
+
 func (a *app) keyframeCmd() *cobra.Command {
 	return a.group("keyframe", "Animate effect parameters", a.op("add clip param", "keyframe_add"), a.op("remove clip param", "keyframe_remove"),
 		a.op("copy from to", "keyframe_copy"))
