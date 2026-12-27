@@ -38,7 +38,7 @@ func (s *server) addAvatarTools() {
 		pictureArgs
 		engine.ActorChanges
 	}
-	tool(s, "avatar_add", "Register a virtual actor from a picture. Works offline. If the picture shows several people, choose one with face or crop. State likeness only as the user told you.", false, func(_ context.Context, a addArgs) (any, error) {
+	tool(s, "avatar_add", "Alpha. Register a virtual actor from a picture. Works offline. If the picture shows several people, choose one with face or crop. State likeness only as the user told you.", false, func(_ context.Context, a addArgs) (any, error) {
 		p := a.request()
 		p.Label = ""
 		return s.eng.AddActor(engine.ActorAdd{Project: a.Project, Scope: a.Scope, Picture: p, ActorChanges: a.ActorChanges})
@@ -128,7 +128,7 @@ func (s *server) addAvatarTools() {
 		DryRun      bool `json:"dryRun,omitempty" jsonschema:"check the request and show which providers it would use and what it would send, without generating"`
 		WaitSeconds *int `json:"waitSeconds,omitempty" jsonschema:"wait up to this long, at most 50, for the job to finish; default 45"`
 	}
-	tool(s, "avatar_speak", "Generate footage of an actor who says a text, or whose lips follow a recording, and add it to the project as an asset. Place it with clip_add. Returns a job; if it is still running, follow it with render_status. Generation can take minutes.", false, func(ctx context.Context, a speakArgs) (any, error) {
+	tool(s, "avatar_speak", "Alpha. Generate footage of an actor who says a text, or whose lips follow a recording, and add it to the project as an asset. Place it with clip_add. Returns a job; if it is still running, follow it with render_status. Generation can take minutes.", false, func(ctx context.Context, a speakArgs) (any, error) {
 		r := a.SpeakRequest
 		r.Project = a.projectArg.Project
 		if a.DryRun {

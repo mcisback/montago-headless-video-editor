@@ -10,7 +10,7 @@ plain, diffable JSON.
 effects, transitions, audio mixing, undo, transactions, MCP and the SDK. So do
 keyframes, titles, captions and color grading, and a review loop for agents: contact
 sheets, local transcription, cutting by words or silence, and technical checks. Virtual
-actors can speak a text or a recording. Proxies, nested sequences, interchange formats,
+actors, in alpha, can speak a text or a recording. Proxies, nested sequences, interchange formats,
 and generating music, pictures or other video do **not** exist yet.
 [docs/FEATURES.md](docs/FEATURES.md) lists exactly what does.
 
@@ -66,7 +66,7 @@ montago render check
 montago timeline contact-sheet --output review.jpg
 ```
 
-## Virtual actors
+## Virtual actors (alpha)
 
 Register a character from a picture and let it speak, on your own machine:
 

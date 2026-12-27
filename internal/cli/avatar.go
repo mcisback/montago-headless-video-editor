@@ -219,7 +219,7 @@ func (a *app) avatarCmd() *cobra.Command {
 	})
 	imp.Flags().StringVar(&importName, "name", "", "import it as a new actor with this name")
 
-	c := a.group("avatar", "Virtual actors: register them, and generate footage of them speaking", addC,
+	c := a.group("avatar", "Virtual actors (alpha): register them, and generate footage of them speaking", addC,
 		command("list", "List actors", cobra.NoArgs, func(*cobra.Command, []string) error {
 			v, err := a.eng.Actors(a.project, scope)
 			if err != nil {

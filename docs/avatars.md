@@ -1,4 +1,7 @@
-# Virtual actors
+# Virtual actors (alpha)
+
+**This feature is in alpha.** Commands, the actor format and the results can still change.
+Only the head moves. Ways to a full body are described in [research](avatar/RESEARCH.md).
 
 An actor is a person or character with pictures, a voice and a record of what may be
 done with them. `montago avatar speak` turns a text or a recording into footage of the
