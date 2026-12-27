@@ -386,16 +386,25 @@ func (c *checker) levels(plan *render.Plan) {
 	if m.TruePeakDb == nil {
 		return // silent; found again, with its position, in the rendered sound
 	}
-	if l := plan.Loudness; l == nil {
-		if *m.TruePeakDb > 0 {
-			c.add(Finding{Code: "clipping", Severity: SeverityError, Message: fmt.Sprintf("the mix peaks at %+.1f dBFS and will distort", *m.TruePeakDb),
-				Hint: fmt.Sprintf("run audio_normalize, or lower audio_master_gain by %.1f dB", math.Ceil((*m.TruePeakDb+1)*10)/10)})
-		}
-	} else if m.IntegratedLufs != nil {
-		if over := *m.TruePeakDb + l.TargetLufs - *m.IntegratedLufs - l.PeakDb; over > 6 {
-			c.add(Finding{Code: "heavy_limiting", Severity: SeverityWarning, Message: fmt.Sprintf("normalization has to press peaks down by %.1f dB, which can be heard", over),
+	heavy := func(what string, over float64) {
+		if over > 6 {
+			c.add(Finding{Code: "heavy_limiting", Severity: SeverityWarning, Message: fmt.Sprintf("%s has to press peaks down by %.1f dB, which can be heard", what, over),
 				Hint: "add a compressor to the loudest clips, lower them, or aim for less loudness"})
 		}
+	}
+	if l := plan.Loudness; l == nil {
+		if plan.LimitDb != nil {
+			heavy("the limiter", *m.TruePeakDb-*plan.LimitDb)
+		} else if *m.TruePeakDb > 0 {
+			c.add(Finding{Code: "clipping", Severity: SeverityError, Message: fmt.Sprintf("the mix peaks at %+.1f dBFS and will distort", *m.TruePeakDb),
+				Hint: fmt.Sprintf("run audio_normalize or audio_limit, or lower audio_master_gain by %.1f dB", math.Ceil((*m.TruePeakDb+1)*10)/10)})
+		}
+	} else if m.IntegratedLufs != nil {
+		peak := l.PeakDb
+		if plan.LimitDb != nil {
+			peak = min(peak, *plan.LimitDb)
+		}
+		heavy("normalization", *m.TruePeakDb+l.TargetLufs-*m.IntegratedLufs-peak)
 	}
 }
 

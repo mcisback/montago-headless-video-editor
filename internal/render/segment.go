@@ -178,7 +178,7 @@ func (p *Plan) mixdown(dir string) (*Plan, []submix) {
 		q.Audio, q.Assets = nil, slices.Clone(p.Assets)
 		for group := range slices.Chunk(items, maxSounds) {
 			sub := *p
-			sub.Layers, sub.Captions, sub.Loudness, sub.GainDb, sub.Audio = nil, nil, nil, 0, group
+			sub.Layers, sub.Captions, sub.Loudness, sub.LimitDb, sub.GainDb, sub.Audio = nil, nil, nil, nil, 0, group
 			sub.From = group[0].Start
 			end := sub.From
 			for _, it := range group {

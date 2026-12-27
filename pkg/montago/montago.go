@@ -54,6 +54,7 @@ type (
 	RemoveRanges      = engine.RemoveRangesArgs
 	RemoveSilence     = engine.RemoveSilenceArgs
 	AudioDuck         = engine.AudioDuckArgs
+	AudioLimit        = engine.AudioLimitArgs
 	Ducked            = engine.AudioDuckResult
 	RemoveWords       = engine.RemoveWordsArgs
 	CaptionFromSpeech = engine.CaptionFromSpeechArgs
@@ -229,6 +230,12 @@ func (p *Project) AddEffect(ctx context.Context, a EffectAdd) (*Effect, error) {
 
 func (p *Project) AddTransition(ctx context.Context, a TransitionAdd) (*Transition, error) {
 	return one[*project.Transition](ctx, p, "transition_add", a)
+}
+
+// LimitAudio keeps the true peaks of the mix below a ceiling.
+func (p *Project) LimitAudio(ctx context.Context, a AudioLimit) error {
+	_, err := one[*project.Master](ctx, p, "audio_limit", a)
+	return err
 }
 
 func (p *Project) NormalizeAudio(ctx context.Context, a AudioNormalize) error {

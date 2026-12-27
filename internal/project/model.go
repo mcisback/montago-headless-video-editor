@@ -176,6 +176,8 @@ type TextStyle struct {
 type Master struct {
 	GainDb   float64   `json:"gainDb,omitempty"`
 	Loudness *Loudness `json:"loudness,omitempty"`
+	// LimitDb is a true-peak ceiling that applies without loudness normalization.
+	LimitDb *float64 `json:"limitDb,omitempty"`
 }
 
 // Loudness asks the renderer to measure the mix and apply one constant gain.

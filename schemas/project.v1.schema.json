@@ -280,6 +280,12 @@
               "minimum": -96,
               "maximum": 36
             },
+            "limitDb": {
+              "type": "number",
+              "description": "True-peak ceiling of the mix in dBTP",
+              "minimum": -20,
+              "maximum": 0
+            },
             "loudness": {
               "type": "object",
               "additionalProperties": false,

@@ -256,9 +256,15 @@ type TransitionArgs struct {
 
 type AudioNormalizeArgs struct {
 	TargetLufs *float64 `json:"targetLufs,omitempty" jsonschema:"integrated loudness, -60 to -5; default -14"`
-	PeakDb     *float64 `json:"peakDb,omitempty" jsonschema:"sample peak ceiling in dBFS, -20 to 0; default -1"`
+	PeakDb     *float64 `json:"peakDb,omitempty" jsonschema:"true-peak ceiling in dBTP, -20 to 0; default -1"`
 	Off        bool     `json:"off,omitempty" jsonschema:"disable normalization"`
 	Sequence   string   `json:"sequence,omitempty" jsonschema:"sequence id; default the first"`
+}
+
+type AudioLimitArgs struct {
+	PeakDb   *float64 `json:"peakDb,omitempty" jsonschema:"true-peak ceiling in dBTP, -20 to 0; default -1"`
+	Off      bool     `json:"off,omitempty" jsonschema:"remove the limiter"`
+	Sequence string   `json:"sequence,omitempty" jsonschema:"sequence id; default the first"`
 }
 
 type MasterGainArgs struct {
@@ -629,7 +635,7 @@ func init() {
 		return IDResult{a.Transition}, e.RemoveTransition(a.Transition)
 	})
 
-	define("audio_normalize", "Normalize the mix to a target loudness when rendering: one constant gain, then a peak limiter.", func(e *edit, a AudioNormalizeArgs) (*project.Master, error) {
+	define("audio_normalize", "Normalize the mix to a target loudness when rendering: one constant gain, then a true-peak limiter.", func(e *edit, a AudioNormalizeArgs) (*project.Master, error) {
 		s, err := e.Sequence(a.Sequence)
 		if err != nil {
 			return nil, err
@@ -643,6 +649,25 @@ func init() {
 			set(&l.TargetLufs, a.TargetLufs)
 			set(&l.PeakDb, a.PeakDb)
 			s.Master.Loudness = l
+		}
+		return s.Master, nil
+	})
+	define("audio_limit", "Keep the peaks of the mix below a ceiling, without changing its loudness otherwise. audio_normalize includes a limiter.", func(e *edit, a AudioLimitArgs) (*project.Master, error) {
+		s, err := e.Sequence(a.Sequence)
+		if err != nil {
+			return nil, err
+		}
+		if s.Master == nil {
+			s.Master = &project.Master{}
+		}
+		s.Master.LimitDb = nil
+		if !a.Off {
+			db := -1.0
+			set(&db, a.PeakDb)
+			if db < -20 || db > 0 {
+				return nil, errs.New(errs.Usage, "peakDb must be between -20 and 0")
+			}
+			s.Master.LimitDb = &db
 		}
 		return s.Master, nil
 	})

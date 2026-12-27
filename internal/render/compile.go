@@ -956,8 +956,11 @@ func (c *compiler) audio(normalizeDb *float64, measure bool) string {
 	if measure {
 		f = append(f, "ebur128=peak=true:framelog=quiet")
 	} else {
-		if normalizeDb != nil {
-			f = append(f, fmt.Sprintf("alimiter=limit=%s:level=0:latency=1", fnum(dbToLinear(c.plan.Loudness.PeakDb))))
+		if db, ok := c.plan.ceiling(normalizeDb != nil); ok {
+			// The wave between samples can be some dB higher than they are. Four times
+			// the rate makes it visible to the limiter.
+			rate := c.plan.Settings.SampleRate
+			f = append(f, fmt.Sprintf("aresample=%d", 4*rate), fmt.Sprintf("alimiter=limit=%s:level=0:latency=1", fnum(dbToLinear(db))), fmt.Sprintf("aresample=%d", rate))
 		}
 		from, to := c.samples(c.plan.From)-c.base, c.samples(c.plan.From+c.plan.Frames)-c.base
 		f = append(f, fmt.Sprintf("apad=whole_len=%d", to), fmt.Sprintf("atrim=start_sample=%d:end_sample=%d", from, to), "asetpts=N/SR/TB")

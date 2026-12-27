@@ -28,9 +28,10 @@ type Plan struct {
 	Assets []PlanAsset `json:"assets"`
 	Layers []Layer     `json:"layers"` // bottom to top
 	Audio  []AudioItem `json:"audio"`
-	// GainDb and Loudness apply to the mix of the whole sequence.
+	// GainDb, Loudness and LimitDb apply to the mix of the whole sequence.
 	GainDb   float64           `json:"masterGainDb"`
 	Loudness *project.Loudness `json:"loudness,omitempty"`
+	LimitDb  *float64          `json:"limitDb,omitempty"`
 	Warnings []string          `json:"warnings"`
 	Captions []PlanCaptions    `json:"captions,omitempty"`
 }
@@ -181,7 +182,7 @@ func BuildPlan(p *project.Project, seq *project.Sequence, r Range, resolve func(
 	plan := &Plan{Sequence: seq.ID, Settings: p.Settings, From: r.From, Frames: r.To - r.From, Total: total,
 		Layers: []Layer{}, Audio: []AudioItem{}, Warnings: []string{}}
 	if m := seq.Master; m != nil {
-		plan.GainDb, plan.Loudness = m.GainDb, m.Loudness
+		plan.GainDb, plan.Loudness, plan.LimitDb = m.GainDb, m.Loudness, m.LimitDb
 	}
 	used := map[string]bool{}
 	solo := map[string]bool{}
@@ -304,6 +305,18 @@ func planVideo(plan *Plan, t *project.Track, joins map[string]*project.Transitio
 		}
 		plan.Layers = append(plan.Layers, l)
 	}
+}
+
+// ceiling returns the highest true peak that the finished mix may have. With
+// normalized, the ceiling of the normalization counts too.
+func (p *Plan) ceiling(normalized bool) (db float64, ok bool) {
+	if p.LimitDb != nil {
+		db, ok = *p.LimitDb, true
+	}
+	if normalized && p.Loudness != nil && (!ok || p.Loudness.PeakDb < db) {
+		db, ok = p.Loudness.PeakDb, true
+	}
+	return db, ok
 }
 
 func planAudio(plan *Plan, t *project.Track, joins map[string]*project.Transition, r Range) {
