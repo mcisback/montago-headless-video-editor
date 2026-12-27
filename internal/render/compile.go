@@ -945,13 +945,37 @@ func (c *compiler) audio(normalizeDb *float64, measure bool) string {
 			c.base = min(c.base, c.samples(it.Start))
 		}
 	}
-	for _, it := range c.plan.Audio {
-		in.WriteString(c.audioItem(it))
+	sum := func(n int) []string {
+		if n < 2 {
+			return nil
+		}
+		return []string{fmt.Sprintf("amix=inputs=%d:normalize=0:duration=longest", n)}
 	}
-	var f []string
-	if n := len(c.plan.Audio); n > 1 {
-		f = append(f, fmt.Sprintf("amix=inputs=%d:normalize=0:duration=longest", n))
+	total := 0
+	for _, bus := range append([]PlanBus{{}}, c.plan.Buses...) {
+		var own strings.Builder
+		n := 0
+		for _, it := range c.plan.Audio {
+			if it.Bus == bus.ID {
+				own.WriteString(c.audioItem(it))
+				n++
+			}
+		}
+		if bus.ID == "" { // straight to the master
+			in.WriteString(own.String())
+			total += n
+			continue
+		}
+		f := sum(n)
+		for _, e := range bus.Effects {
+			f = append(f, c.audioEffect(e.Type, c.plan.effectValues(e))...)
+		}
+		out := c.label("b")
+		c.chain(own.String(), append(f, "volume="+fnum(bus.GainDb)+"dB"), out)
+		in.WriteString(out)
+		total++
 	}
+	f := sum(total)
 	gain := c.plan.GainDb
 	if normalizeDb != nil {
 		gain += *normalizeDb

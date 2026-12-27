@@ -84,7 +84,7 @@ func heard(s *project.Sequence, names, except []string) ([]*project.Track, error
 	}
 	solo := slices.ContainsFunc(s.Tracks, func(t *project.Track) bool { return t.Type == project.Audio && t.Solo })
 	for _, t := range s.Tracks {
-		if t.Type == project.Audio && !t.Muted && (!solo || t.Solo) && !slices.Contains(except, t.ID) {
+		if t.Type == project.Audio && !s.Silent(t) && (!solo || t.Solo) && !slices.Contains(except, t.ID) {
 			out = append(out, t)
 		}
 	}

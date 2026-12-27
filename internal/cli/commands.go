@@ -152,7 +152,11 @@ func (a *app) timelineCmd() *cobra.Command {
 		return a.emit(v, func(w io.Writer) {
 			fmt.Fprintf(w, "sequence %s  %s  %d frames at %s fps\n", v.ID, v.Timecode, v.Frames, v.FPS)
 			for _, t := range v.Tracks {
-				fmt.Fprintf(w, "%s (%s)\n", t.ID, t.Type)
+				fmt.Fprintf(w, "%s (%s)", t.ID, t.Type)
+				if t.Bus != "" {
+					fmt.Fprintf(w, " to bus %s", t.Bus)
+				}
+				fmt.Fprintln(w)
 				for _, c := range t.Clips {
 					fmt.Fprint(w, "  ")
 					describeClip(w, c)
@@ -161,6 +165,16 @@ func (a *app) timelineCmd() *cobra.Command {
 					fmt.Fprint(w, "  ")
 					describe(w, x)
 				}
+			}
+			for _, b := range v.Buses {
+				fmt.Fprintf(w, "bus %s  %+g dB", b.ID, b.GainDb)
+				if b.Muted {
+					fmt.Fprint(w, "  muted")
+				}
+				for _, x := range b.Effects {
+					fmt.Fprintf(w, "  %s (%s)", x.Type, x.ID)
+				}
+				fmt.Fprintln(w)
 			}
 		})
 	})

@@ -226,7 +226,7 @@ func describe(w io.Writer, v any) {
 		if r.Effect.Params == nil {
 			b = nil
 		}
-		fmt.Fprintf(w, "%-12s %s on %s %s\n", r.Effect.ID, r.Effect.Type, r.Clip, b)
+		fmt.Fprintf(w, "%-12s %s on %s %s\n", r.Effect.ID, r.Effect.Type, r.Clip+r.Bus, b)
 		for name, keys := range r.Effect.Keyframes {
 			fmt.Fprintf(w, "  %s:", name)
 			for _, k := range keys {
@@ -298,6 +298,11 @@ func (a *app) captionCmd() *cobra.Command {
 	return a.group("caption", "Captions and subtitles", a.op("import path", "caption_import"), export, list, a.op("add text", "caption_add"),
 		a.op("update cue", "caption_update"), a.op("remove cue", "caption_remove"), a.op("style track", "caption_style"),
 		a.op("remove-track track", "caption_track_remove"), a.op("from-speech", "caption_from_speech"))
+}
+
+func (a *app) busCmd() *cobra.Command {
+	return a.group("bus", "Process several audio tracks together", a.op("add tracks...", "bus_add"), a.op("update bus", "bus_update"), a.op("remove bus", "bus_remove"),
+		a.op("effect bus type", "bus_effect_add"))
 }
 
 func (a *app) audioCmd() *cobra.Command {

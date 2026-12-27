@@ -41,6 +41,8 @@ type Spec struct {
 	Params      []Param `json:"params"`
 	// Unique effects may appear once per clip.
 	Unique bool `json:"unique,omitempty"`
+	// Clip effects depend on the time in a clip and cannot process a bus.
+	Clip bool `json:"clipOnly,omitempty"`
 }
 
 func num(name string, def, lo, hi float64, desc string) Param {
@@ -120,12 +122,12 @@ var catalogue = []Spec{
 		integer("inFrames", 0, 0, maxFrames, "Fade-in length"), integer("outFrames", 0, 0, maxFrames, "Fade-out length"),
 	}},
 	{Type: "gain", Kind: Audio, Description: "Change level.", Params: []Param{anim("db", 0, -96, 36, "Decibels")}},
-	{Type: "duck", Kind: Audio, Unique: true, Description: "Change level under a voice. Written by audio_duck, which replaces it.", Params: []Param{anim("db", 0, -96, 36, "Decibels, added to those of gain")}},
+	{Type: "duck", Kind: Audio, Unique: true, Clip: true, Description: "Change level under a voice. Written by audio_duck, which replaces it.", Params: []Param{anim("db", 0, -96, 36, "Decibels, added to those of gain")}},
 	{Type: "channels", Kind: Audio, Description: "Use one side of a stereo sound for both, or exchange or mix the sides.", Params: []Param{
 		enum("use", "left", "left or right puts that side on both; swap exchanges them; mono mixes them", "left", "right", "swap", "mono"),
 	}},
 	{Type: "pan", Kind: Audio, Description: "Stereo balance.", Params: []Param{num("position", 0, -1, 1, "-1 left, 1 right")}},
-	{Type: "audio-fade", Kind: Audio, Unique: true, Description: "Fade level at the clip's start and end.", Params: []Param{
+	{Type: "audio-fade", Kind: Audio, Unique: true, Clip: true, Description: "Fade level at the clip's start and end.", Params: []Param{
 		integer("inFrames", 0, 0, maxFrames, "Fade-in length"), integer("outFrames", 0, 0, maxFrames, "Fade-out length"),
 	}},
 	{Type: "highpass", Kind: Audio, Description: "Remove low frequencies.", Params: []Param{num("frequency", 80, 10, 20000, "Hz")}},

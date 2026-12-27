@@ -15,6 +15,7 @@ type TrackView struct {
 	Muted       bool                  `json:"muted,omitempty"`
 	Solo        bool                  `json:"solo,omitempty"`
 	GainDb      float64               `json:"gainDb,omitempty"`
+	Bus         string                `json:"bus,omitempty"`
 	Clips       []ClipView            `json:"clips"`
 	Transitions []*project.Transition `json:"transitions,omitempty"`
 }
@@ -28,6 +29,7 @@ type SequenceView struct {
 	Tracks   []TrackView       `json:"tracks"`
 	Gaps     []timeline.Gap    `json:"gaps"`
 	Markers  []*project.Marker `json:"markers,omitempty"`
+	Buses    []*project.Bus    `json:"buses,omitempty"`
 	Master   *project.Master   `json:"master,omitempty"`
 	Captions []CaptionView     `json:"captions,omitempty"`
 }
@@ -53,7 +55,7 @@ func (e *Engine) Timeline(path, id string) (*SequenceView, error) {
 	d := s.Duration()
 	secs, _ := rational.Seconds(d, fps).Float64()
 	v := &SequenceView{ID: s.ID, Frames: d, Seconds: secs, Timecode: rational.Timecode(d, fps), FPS: fps,
-		Tracks: []TrackView{}, Gaps: timeline.Gaps(s), Markers: s.Markers, Master: s.Master}
+		Tracks: []TrackView{}, Gaps: timeline.Gaps(s), Markers: s.Markers, Buses: s.Buses, Master: s.Master}
 	for _, t := range s.Captions {
 		cv := CaptionView{t.ID, t.Language, t.Mode, len(t.Cues)}
 		if cv.Mode == "" {
@@ -63,7 +65,7 @@ func (e *Engine) Timeline(path, id string) (*SequenceView, error) {
 	}
 	for _, t := range s.Tracks {
 		tv := TrackView{ID: t.ID, Type: t.Type, Name: t.Name, Locked: t.Locked, Hidden: t.Hidden, Muted: t.Muted,
-			Solo: t.Solo, GainDb: t.GainDb, Clips: []ClipView{}, Transitions: t.Transitions}
+			Solo: t.Solo, GainDb: t.GainDb, Bus: t.Bus, Clips: []ClipView{}, Transitions: t.Transitions}
 		for _, c := range t.Clips {
 			cv := viewClip(p, c)
 			cv.Track = ""

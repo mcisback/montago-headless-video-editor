@@ -98,7 +98,9 @@ func TestDividedRendersAreIdentical(t *testing.T) {
 	for i, r := range [][2]string{{"", ""}, {"50f", "211f"}} {
 		if i == 1 {
 			c, _ := engine.NewCall("audio_normalize", map[string]any{"targetLufs": -20})
-			if _, err := eng.Apply(context.Background(), "", []engine.Call{c}, false); err != nil {
+			bus, _ := engine.NewCall("bus_add", map[string]any{"id": "voices", "tracks": []string{"A1"}, "gainDb": -2})
+			comp, _ := engine.NewCall("bus_effect_add", map[string]any{"bus": "voices", "type": "compressor", "params": map[string]any{"thresholdDb": -24, "ratio": 6}})
+			if _, err := eng.Apply(context.Background(), "", []engine.Call{c, bus, comp}, false); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -54,6 +54,9 @@ type (
 	RemoveRanges      = engine.RemoveRangesArgs
 	RemoveSilence     = engine.RemoveSilenceArgs
 	AudioDuck         = engine.AudioDuckArgs
+	BusAdd            = engine.BusAddArgs
+	BusEffectAdd      = engine.BusEffectAddArgs
+	Bus               = engine.BusResult
 	AudioLimit        = engine.AudioLimitArgs
 	Ducked            = engine.AudioDuckResult
 	RemoveWords       = engine.RemoveWordsArgs
@@ -230,6 +233,16 @@ func (p *Project) AddEffect(ctx context.Context, a EffectAdd) (*Effect, error) {
 
 func (p *Project) AddTransition(ctx context.Context, a TransitionAdd) (*Transition, error) {
 	return one[*project.Transition](ctx, p, "transition_add", a)
+}
+
+// AddBus sends audio tracks to a new bus, which processes them together.
+func (p *Project) AddBus(ctx context.Context, a BusAdd) (Bus, error) {
+	return one[Bus](ctx, p, "bus_add", a)
+}
+
+func (p *Project) AddBusEffect(ctx context.Context, a BusEffectAdd) (*Effect, error) {
+	r, err := one[engine.EffectResult](ctx, p, "bus_effect_add", a)
+	return r.Effect, err
 }
 
 // LimitAudio keeps the true peaks of the mix below a ceiling.

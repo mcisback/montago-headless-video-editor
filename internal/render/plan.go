@@ -28,6 +28,7 @@ type Plan struct {
 	Assets []PlanAsset `json:"assets"`
 	Layers []Layer     `json:"layers"` // bottom to top
 	Audio  []AudioItem `json:"audio"`
+	Buses  []PlanBus   `json:"buses,omitempty"` // those that have sound
 	// GainDb, Loudness and LimitDb apply to the mix of the whole sequence.
 	GainDb   float64           `json:"masterGainDb"`
 	Loudness *project.Loudness `json:"loudness,omitempty"`
@@ -145,8 +146,16 @@ type LayerTransition struct {
 	Frames int64  `json:"frames"`
 }
 
+// PlanBus is a submix with its processing: effects, then gain.
+type PlanBus struct {
+	ID      string            `json:"id"`
+	GainDb  float64           `json:"gainDb"`
+	Effects []*project.Effect `json:"effects,omitempty"`
+}
+
 type AudioItem struct {
 	Track string `json:"track"`
+	Bus   string `json:"bus,omitempty"`
 	ClipNode
 	Start int64 `json:"startFrames"` // timeline position of First
 	// Crossfade lengths at each end, from transitions.
@@ -190,7 +199,7 @@ func BuildPlan(p *project.Project, seq *project.Sequence, r Range, resolve func(
 		solo[t.Type] = solo[t.Type] || t.Solo
 	}
 	for _, t := range seq.Tracks {
-		if t.Hidden && t.Type == project.Video || t.Muted && t.Type == project.Audio || solo[t.Type] && !t.Solo {
+		if t.Hidden && t.Type == project.Video || t.Type == project.Audio && seq.Silent(t) || solo[t.Type] && !t.Solo {
 			continue
 		}
 		joins := map[string]*project.Transition{} // by outgoing clip
@@ -200,7 +209,17 @@ func BuildPlan(p *project.Project, seq *project.Sequence, r Range, resolve func(
 		if t.Type == project.Video {
 			planVideo(plan, t, joins, r)
 		} else {
-			planAudio(plan, t, joins, r)
+			q := r
+			if b := seq.Bus(t.Bus); b != nil && len(b.Effects) > 0 {
+				// What sounded shortly before still acts on a compressor.
+				q.From -= int64(10 * p.Settings.FrameRate.Float())
+			}
+			planAudio(plan, t, joins, q)
+		}
+	}
+	for _, b := range seq.Buses {
+		if slices.ContainsFunc(plan.Audio, func(it AudioItem) bool { return it.Bus == b.ID }) {
+			plan.Buses = append(plan.Buses, PlanBus{b.ID, b.GainDb, b.Effects})
 		}
 	}
 	if err := planCaptions(plan, seq, r, resolve); err != nil {
@@ -330,7 +349,7 @@ func planAudio(plan *Plan, t *project.Track, joins map[string]*project.Transitio
 			out = &Crossfade{x.Type, x.DurationFrames}
 		}
 		if !c.Disabled {
-			item := AudioItem{Track: t.ID, ClipNode: node(c, before, after), Start: c.TimelineStartFrames - before,
+			item := AudioItem{Track: t.ID, Bus: t.Bus, ClipNode: node(c, before, after), Start: c.TimelineStartFrames - before,
 				FadeIn: in, FadeOut: out, GainDb: t.GainDb}
 			// Loudness is measured on the whole mix, so it needs every item.
 			if plan.Loudness != nil || item.Start < r.To && item.Start+item.Frames > r.From {

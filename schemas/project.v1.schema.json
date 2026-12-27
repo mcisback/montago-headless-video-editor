@@ -270,6 +270,13 @@
             }
           }
         },
+        "buses": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/bus"
+          }
+        },
         "master": {
           "type": "object",
           "additionalProperties": false,
@@ -348,6 +355,10 @@
         },
         "solo": {
           "type": "boolean"
+        },
+        "bus": {
+          "$ref": "#/$defs/id",
+          "description": "Bus of an audio track; without it, the track goes to the master"
         },
         "gainDb": {
           "type": "number",
@@ -433,6 +444,36 @@
           ]
         }
       ]
+    },
+    "bus": {
+      "type": "object",
+      "description": "Processes the sound of several tracks together",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "gainDb": {
+          "type": "number",
+          "minimum": -96,
+          "maximum": 36
+        },
+        "muted": {
+          "type": "boolean"
+        },
+        "effects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/effect"
+          }
+        }
+      }
     },
     "effect": {
       "type": "object",

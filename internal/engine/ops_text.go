@@ -329,7 +329,7 @@ func init() {
 		slices.SortFunc(keys, func(x, y *effects.Keyframe) int { return int(x.Frame - y.Frame) })
 		fx.Keyframes[a.Param] = keys
 		spec, _ := effects.Lookup(fx.Type)
-		return EffectResult{c.ID, fx}, spec.CheckKeyframes(fx.Keyframes)
+		return EffectResult{Clip: c.ID, Effect: fx}, spec.CheckKeyframes(fx.Keyframes)
 	})
 	define("keyframe_remove", "Remove one keyframe, or all of a parameter.", func(e *edit, a KeyframeRemoveArgs) (EffectResult, error) {
 		at, err := e.optional(a.At)
@@ -348,7 +348,7 @@ func init() {
 		if fx.Keyframes[a.Param] = keys; len(keys) == 0 {
 			delete(fx.Keyframes, a.Param)
 		}
-		return EffectResult{c.ID, fx}, nil
+		return EffectResult{Clip: c.ID, Effect: fx}, nil
 	})
 	define("keyframe_copy", "Copy animation from one clip to another.", func(e *edit, a KeyframeCopyArgs) (ClipsResult, error) {
 		_, src, err := e.unlockedClip(a.From)

@@ -118,7 +118,9 @@ type Sequence struct {
 	ID      string    `json:"id"`
 	Tracks  []*Track  `json:"tracks"`
 	Markers []*Marker `json:"markers,omitempty"`
-	Master  *Master   `json:"master,omitempty"`
+	// Buses are mixed from tracks, processed, and then added to the master.
+	Buses  []*Bus  `json:"buses,omitempty"`
+	Master *Master `json:"master,omitempty"`
 	// Captions are drawn above all tracks.
 	Captions []*CaptionTrack `json:"captions,omitempty"`
 }
@@ -172,6 +174,31 @@ type TextStyle struct {
 	ShadowBlur   float64 `json:"shadowBlur,omitempty"`
 }
 
+// Bus processes the sound of several tracks together.
+type Bus struct {
+	ID      string    `json:"id"`
+	Name    string    `json:"name,omitempty"`
+	GainDb  float64   `json:"gainDb,omitempty"`
+	Muted   bool      `json:"muted,omitempty"`
+	Effects []*Effect `json:"effects,omitempty"`
+}
+
+// Bus returns a bus of the sequence, or nil.
+func (s *Sequence) Bus(id string) *Bus {
+	for _, b := range s.Buses {
+		if b.ID == id {
+			return b
+		}
+	}
+	return nil
+}
+
+// Silent reports whether an audio track is muted, itself or by its bus.
+func (s *Sequence) Silent(t *Track) bool {
+	b := s.Bus(t.Bus)
+	return t.Muted || b != nil && b.Muted
+}
+
 // Master holds sequence-wide audio settings.
 type Master struct {
 	GainDb   float64   `json:"gainDb,omitempty"`
@@ -200,6 +227,7 @@ type Track struct {
 	Locked      bool          `json:"locked,omitempty"`
 	Hidden      bool          `json:"hidden,omitempty"`
 	Muted       bool          `json:"muted,omitempty"`
+	Bus         string        `json:"bus,omitempty"` // of an audio track; empty for the master
 	Solo        bool          `json:"solo,omitempty"`
 	GainDb      float64       `json:"gainDb,omitempty"`
 	Clips       []*Clip       `json:"clips"`
@@ -363,6 +391,12 @@ func (p *Project) EachID(f func(kind, id string)) {
 		f("sequence", s.ID)
 		for _, m := range s.Markers {
 			f("marker", m.ID)
+		}
+		for _, b := range s.Buses {
+			f("bus", b.ID)
+			for _, e := range b.Effects {
+				f("effect", e.ID)
+			}
 		}
 		for _, t := range s.Captions {
 			f("caption", t.ID)

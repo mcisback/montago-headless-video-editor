@@ -176,8 +176,18 @@ func (p *Plan) mixdown(dir string) (*Plan, []submix) {
 		slices.SortStableFunc(items, func(a, b AudioItem) int { return cmp.Compare(a.Start, b.Start) })
 		q := *p
 		q.Audio, q.Assets = nil, slices.Clone(p.Assets)
-		for group := range slices.Chunk(items, maxSounds) {
+		var groups [][]AudioItem // each for one bus
+		for _, bus := range append([]PlanBus{{}}, p.Buses...) {
+			own := slices.DeleteFunc(slices.Clone(items), func(it AudioItem) bool { return it.Bus != bus.ID })
+			groups = slices.AppendSeq(groups, slices.Chunk(own, maxSounds))
+		}
+		for _, group := range groups {
 			sub := *p
+			sub.Buses = nil // applied to the submixes
+			bus := group[0].Bus
+			for i := range group {
+				group[i].Bus = ""
+			}
 			sub.Layers, sub.Captions, sub.Loudness, sub.LimitDb, sub.GainDb, sub.Audio = nil, nil, nil, nil, 0, group
 			sub.From = group[0].Start
 			end := sub.From
@@ -191,7 +201,7 @@ func (p *Plan) mixdown(dir string) (*Plan, []submix) {
 			mixes = append(mixes, submix{&sub, path})
 			q.Assets = append(q.Assets, PlanAsset{ID: id, Path: path, Type: project.Audio,
 				Media: &project.MediaInfo{Audio: &project.AudioStream{SampleRate: p.Settings.SampleRate, Channels: 2}}})
-			q.Audio = append(q.Audio, AudioItem{Track: "mix", Start: sub.From,
+			q.Audio = append(q.Audio, AudioItem{Track: "mix", Bus: bus, Start: sub.From,
 				ClipNode: ClipNode{Asset: id, Frames: sub.Frames, Duration: sub.Frames, Speed: rational.Rational{Num: 1, Den: 1}}})
 		}
 		p = &q

@@ -128,6 +128,7 @@ type TrackUpdateArgs struct {
 	Muted    *bool    `json:"muted,omitempty" jsonschema:"silence an audio track"`
 	Solo     *bool    `json:"solo,omitempty" jsonschema:"render only soloed tracks of this type"`
 	GainDb   *float64 `json:"gainDb,omitempty" jsonschema:"audio track gain in decibels"`
+	Bus      *string  `json:"bus,omitempty" jsonschema:"bus of an audio track; empty for the master"`
 }
 
 type TrackArgs struct {
@@ -237,7 +238,8 @@ type EffectArgs struct {
 }
 
 type EffectResult struct {
-	Clip   string          `json:"clip"`
+	Clip   string          `json:"clip,omitempty"`
+	Bus    string          `json:"bus,omitempty"`
 	Effect *project.Effect `json:"effect"`
 }
 
@@ -301,22 +303,28 @@ func (e *edit) probeAsset(a *project.Asset, abs string) error {
 	return nil
 }
 
-func (e *edit) effect(id string) (*project.Track, *project.Clip, int, error) {
+func (e *edit) effect(id string) (list *[]*project.Effect, i int, owner EffectResult, err error) {
+	at := func(l []*project.Effect) int {
+		return slices.IndexFunc(l, func(x *project.Effect) bool { return x.ID == id })
+	}
 	for _, s := range e.P.Sequences {
+		for _, b := range s.Buses {
+			if i := at(b.Effects); i >= 0 {
+				return &b.Effects, i, EffectResult{Bus: b.ID}, nil
+			}
+		}
 		for _, t := range s.Tracks {
 			for _, c := range t.Clips {
-				for i, fx := range c.Effects {
-					if fx.ID == id {
-						if t.Locked {
-							return nil, nil, 0, errs.New(errs.Conflict, "track %s is locked", t.ID)
-						}
-						return t, c, i, nil
+				if i := at(c.Effects); i >= 0 {
+					if t.Locked {
+						return nil, 0, owner, errs.New(errs.Conflict, "track %s is locked", t.ID)
 					}
+					return &c.Effects, i, EffectResult{Clip: c.ID}, nil
 				}
 			}
 		}
 	}
-	return nil, nil, 0, errs.New(errs.NotFound, "no effect %q", id)
+	return nil, 0, owner, errs.New(errs.NotFound, "no effect %q", id)
 }
 
 func (e *edit) unlockedClip(id string) (*project.Track, *project.Clip, error) {
@@ -410,13 +418,18 @@ func init() {
 		}
 		return IDResult{t.ID}, nil
 	})
-	define("track_update", "Change a track's name, lock, visibility, mute, solo or gain.", func(e *edit, a TrackUpdateArgs) (IDResult, error) {
-		_, t, err := e.Track(a.Sequence, a.Track)
+	define("track_update", "Change a track's name, lock, visibility, mute, solo, gain or bus.", func(e *edit, a TrackUpdateArgs) (IDResult, error) {
+		s, t, err := e.Track(a.Sequence, a.Track)
 		if err != nil {
 			return IDResult{}, err
 		}
-		if t.Type == project.Video && (a.Muted != nil || a.GainDb != nil) || t.Type == project.Audio && a.Hidden != nil {
-			return IDResult{}, errs.New(errs.Usage, "muted and gainDb apply to audio tracks, hidden to video tracks")
+		if a.Bus != nil && *a.Bus != "" {
+			if _, err := busOf(s, *a.Bus); err != nil {
+				return IDResult{}, err
+			}
+		}
+		if t.Type == project.Video && (a.Muted != nil || a.GainDb != nil || a.Bus != nil) || t.Type == project.Audio && a.Hidden != nil {
+			return IDResult{}, errs.New(errs.Usage, "muted, gainDb and bus apply to audio tracks, hidden to video tracks")
 		}
 		set(&t.Name, a.Name)
 		set(&t.Locked, a.Locked)
@@ -424,6 +437,7 @@ func init() {
 		set(&t.Muted, a.Muted)
 		set(&t.Solo, a.Solo)
 		set(&t.GainDb, a.GainDb)
+		set(&t.Bus, a.Bus)
 		return IDResult{t.ID}, nil
 	})
 	define("track_remove", "Remove a track and its clips.", func(e *edit, a TrackArgs) (IDResult, error) {
@@ -590,14 +604,15 @@ func init() {
 		}
 		fx := &project.Effect{ID: a.ID, Type: a.Type, Params: a.Params}
 		c.Effects = append(c.Effects, fx)
-		return EffectResult{c.ID, fx}, nil
+		return EffectResult{Clip: c.ID, Effect: fx}, nil
 	})
 	define("effect_update", "Change parameters of an effect.", func(e *edit, a EffectUpdateArgs) (EffectResult, error) {
-		_, c, i, err := e.effect(a.Effect)
+		list, i, r, err := e.effect(a.Effect)
 		if err != nil {
 			return EffectResult{}, err
 		}
-		fx := c.Effects[i]
+		fx := (*list)[i]
+		r.Effect = fx
 		if fx.Params == nil {
 			fx.Params = map[string]any{}
 		}
@@ -612,16 +627,16 @@ func init() {
 		if err := spec.CheckParams(fx.Params); err != nil {
 			return EffectResult{}, err
 		}
-		return EffectResult{c.ID, fx}, e.importFiles(spec, fx.Params, a.Params)
+		return r, e.importFiles(spec, fx.Params, a.Params)
 	})
 	define("effect_remove", "Remove an effect.", func(e *edit, a EffectArgs) (EffectResult, error) {
-		_, c, i, err := e.effect(a.Effect)
+		list, i, r, err := e.effect(a.Effect)
 		if err != nil {
 			return EffectResult{}, err
 		}
-		fx := c.Effects[i]
-		c.Effects = slices.Delete(c.Effects, i, i+1)
-		return EffectResult{c.ID, fx}, nil
+		r.Effect = (*list)[i]
+		*list = slices.Delete(*list, i, i+1)
+		return r, nil
 	})
 
 	define("transition_add", "Join two adjacent clips with a transition.", func(e *edit, a TransitionAddArgs) (*project.Transition, error) {

@@ -74,7 +74,7 @@ func (p *Project) Problems() []string {
 
 	seen := map[string]bool{}
 	p.EachID(func(kind, id string) {
-		if kind == "link" || id == "" {
+		if kind == "link" || kind == "bus" || id == "" { // buses are named within a sequence
 			return
 		}
 		if seen[kind+id] {
@@ -97,12 +97,30 @@ func (p *Project) Problems() []string {
 				}
 			}
 		}
+		buses := map[string]bool{}
+		for _, b := range s.Buses {
+			if buses[b.ID] {
+				add("sequence %s: duplicate bus id %q", s.ID, b.ID)
+			}
+			buses[b.ID] = true
+			checkEffects("bus "+b.ID, Audio, b.Effects, add)
+			for _, e := range b.Effects {
+				if spec, ok := effects.Lookup(e.Type); ok && (spec.Clip || len(e.Keyframes) > 0) {
+					add("bus %s: effect %s depends on the time in a clip", b.ID, e.Type)
+				}
+			}
+		}
 		tracks := map[string]bool{}
 		for _, t := range s.Tracks {
 			if tracks[t.ID] {
 				add("sequence %s: duplicate track id %q", s.ID, t.ID)
 			}
 			tracks[t.ID] = true
+			if t.Bus != "" && t.Type != Audio {
+				add("track %s: only audio tracks go to a bus", t.ID)
+			} else if t.Bus != "" && s.Bus(t.Bus) == nil {
+				add("track %s refers to unknown bus %q", t.ID, t.Bus)
+			}
 			for i, c := range t.Clips {
 				p.checkClip(t, c, add)
 				if i > 0 && c.TimelineStartFrames < t.Clips[i-1].End() {
@@ -144,29 +162,34 @@ func (p *Project) checkClip(t *Track, c *Clip, add func(string, ...any)) {
 	if limit, ok := p.SourceLimit(a); ok && c.SourceOutFrames() > limit {
 		add("clip %s uses source frames up to %d but asset %s has %d", c.ID, c.SourceOutFrames(), a.ID, limit)
 	}
+	checkEffects("clip "+c.ID, t.Type, c.Effects, add)
+}
+
+// checkEffects checks the effects of a clip or bus, named by owner.
+func checkEffects(owner, kind string, list []*Effect, add func(string, ...any)) {
 	unique := map[string]bool{}
-	for _, e := range c.Effects {
+	for _, e := range list {
 		spec, ok := effects.Lookup(e.Type)
 		switch {
 		case !ok:
-			add("clip %s: unknown effect %q", c.ID, e.Type)
+			add("%s: unknown effect %q", owner, e.Type)
 			continue
-		case spec.Kind != t.Type:
-			add("clip %s: %s effect %s on a %s track", c.ID, spec.Kind, e.Type, t.Type)
+		case spec.Kind != kind:
+			add("%s: %s effect %s on a %s track", owner, spec.Kind, e.Type, kind)
 		case spec.Unique && unique[e.Type]:
-			add("clip %s: effect %s may be used once", c.ID, e.Type)
+			add("%s: effect %s may be used once", owner, e.Type)
 		}
 		unique[e.Type] = true
 		if err := spec.CheckParams(e.Params); err != nil {
-			add("clip %s: %s", c.ID, err)
+			add("%s: %s", owner, err)
 		}
 		if err := spec.CheckKeyframes(e.Keyframes); err != nil {
-			add("clip %s: %s", c.ID, err)
+			add("%s: %s", owner, err)
 		}
 		if e.Type == "crop" {
 			v := spec.Values(e.Params)
 			if v.Num("left")+v.Num("right") > 0.95 || v.Num("top")+v.Num("bottom") > 0.95 {
-				add("clip %s: crop removes more than 95%% of the picture", c.ID)
+				add("%s: crop removes more than 95%% of the picture", owner)
 			}
 		}
 	}
