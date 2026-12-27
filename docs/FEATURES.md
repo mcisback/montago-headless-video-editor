@@ -33,9 +33,10 @@ limits. **Planned**: absent; commands fail with `unsupported`.
 | | Waveform, parade, vectorscope, histogram; levels and clipping as numbers | Yes | Per frame |
 | | Log and camera color spaces, HDR output, shot matching | Planned | |
 | Audio | Mixing, gain, pan, fades, EQ, filters, compressor, denoise | Yes | Stereo |
-| | Loudness normalization | Yes | Ceiling limits sample peaks, not true peaks |
+| | Loudness normalization | Yes | |
+| | True-peak limiter, with or without normalization | Yes | Within 0.2 dB of the ceiling in tests, 0.4 dB for white noise; lossy encoding can add some |
 | | Lowering music under a voice | Yes | Keyframes from the voice's level; run again after later edits |
-| | Standalone limiter, sidechain compression, buses, channel mapping, surround | Planned | |
+| | Sidechain compression, buses, channel mapping, surround | Planned | |
 | Text | Image overlays, watermarks | Yes | |
 | | Titles: font files, wrapping, alignment, outline, shadow, box, animation | Yes | Built-in font covers Latin, Greek, Cyrillic |
 | | Scripts needing shaping or right-to-left layout (Arabic, Hebrew, Devanagari, Thai, ...) | Planned | Refused when burned in; embedded captions accept them |
@@ -52,7 +53,7 @@ limits. **Planned**: absent; commands fail with `unsupported`.
 | | Image sequences, alpha export, hardware encoding, caching, batch variants | Planned | |
 | Interfaces | CLI, MCP (stdio, Streamable HTTP), Go SDK | Yes | SDK reaches titles, keyframes and captions through `Apply` |
 | | SDK effect and plugin registration, OpenTimelineIO, OpenTelemetry | Planned | |
-| Virtual actors | Libraries of the project and the user, versions, pictures, choosing a person from a group picture, packages, permission record | Yes | Offline |
+| Virtual actors (**alpha**) | Libraries of the project and the user, versions, pictures, choosing a person from a group picture, packages, permission record | Yes | Offline. Commands and formats of this group can still change |
 | | Footage of an actor speaking a text or a recording, with provenance and reuse | Partial | One actor, one picture, head only. `mouth-poses` is tested with every change; Ditto was tested by hand on Apple Silicon, automatically only with a stand-in |
 | | Speech synthesis | Partial | macOS voices, any local program, ElevenLabs. ElevenLabs was tried by hand with a real account; automatic tests use a stand-in |
 | | Provider choice, permission for external services, limit per request | Yes | No total budget or prices |

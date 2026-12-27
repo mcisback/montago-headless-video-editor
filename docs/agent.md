@@ -372,6 +372,8 @@ loudness.
 - `audio_normalize` brings the whole mix to a target loudness when rendering: -14 LUFS
   for most web video, -16 for podcasts, -23 for European broadcast. It uses one constant
   gain and then a limiter, so it does not fix the balance between voice and music.
+- `audio_limit` only keeps peaks below a ceiling, -1 dBTP by default, for a mix whose
+  loudness is already right. Encoding to AAC or MP3 can add a few tenths of a decibel.
 
 `audio_duck` lowers music while someone speaks: `montago audio duck A2 --voice A1`. It
 finds the sound on the voice tracks and writes keyframes on a `duck` effect of the music
@@ -825,7 +827,10 @@ usable as `in` and `out`. `timeline transcript` gives what is heard after the ed
 timeline positions. Long transcripts come in parts: continue with `--from` and the
 returned `next`. Words with low `confidence` are the ones to check with the user.
 
-## Virtual actors
+## Virtual actors (alpha)
+
+This feature is in alpha: commands and formats can change, and results need a look by the
+user. Say so when you offer it.
 
 An actor is a character registered from a picture. Montago can make footage of it
 speaking a text, or following a recorded voice, and adds it to the project as an asset.

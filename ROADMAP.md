@@ -30,8 +30,8 @@ came first.
 |---|---|---|
 | 1 | Media intelligence and previews | **In progress**: contact sheets, cached analysis and technical checks done; proxies, waveforms, text recognition missing |
 | 2 | Speech recognition and transcript-driven editing | **In progress**: local recognition, cutting by words and silence, captions done; speakers and hosted recognition missing |
-| 3 | Provider system and virtual actors | **In progress**: registry, permissions, actors and talking footage done; body movement, scenes and voice creation missing |
-| 4 | Automatic mixing | **In progress**: ducking done; buses and true-peak limiting missing |
+| 3 | Provider system and virtual actors | **Alpha**: registry, permissions, actors and talking footage done; body movement, scenes and voice creation missing |
+| 4 | Automatic mixing | **In progress**: ducking and true-peak limiting done; buses missing |
 | 5 | Motion graphics and nested sequences | |
 | 6 | More high-level edits: revision preconditions, checkpoints, change summaries | |
 | 7 | Production workflows: manifests, templates, variants, configurable checks | |
@@ -122,7 +122,7 @@ Remaining, in this order:
    - [x] Ducking: music goes down under a voice, as keyframes that can be changed
    - [ ] Sidechain compression
    - [ ] Buses, channel mapping
-   - [~] Limiting: only as the ceiling of loudness normalization, on sample peaks
+   - [x] True-peak limiting, with loudness normalization or alone
 3. Media and speed
    - [ ] Split a video into frames: extract images from a file into a directory, without a project.
          All frames, every Nth frame, a number per second, a range, or only scene changes; PNG or
@@ -177,7 +177,8 @@ Remaining, in this order:
 - [~] Talking actors: Ditto (tested by hand on Apple Silicon) and drawn mouth poses;
       recordings over a minute with Ditto are untested
 - [ ] Lip sync for existing footage; measuring identity and lip sync
-- [ ] Performances: full body, motion from a reference video, continuing a shot
+- [ ] Performances: full body, motion from a reference video, continuing a shot. Methods and
+      plan: [research](docs/avatar/RESEARCH.md)
 - [ ] Scenes: declarative shots, several actors, regenerating one shot
 - [ ] Long productions: continuity between shots, resuming, worker limits by GPU
 - [x] Local transcription with word times; captions from speech; cutting by words and silence

@@ -112,7 +112,7 @@ there is sound on A1. Do it near the end, and again after changing either track.
 `montago caption style caption_001 --position bottom --size 60`. `--mode embed` makes them
 selectable instead of burned in. Read them through: recognition gets names wrong.
 
-**Talking actor.** `montago avatar add oliver.png --name Oliver`, then
+**Talking actor (alpha).** `montago avatar add oliver.png --name Oliver`, then
 `montago avatar speak Oliver --audio voice.wav`, or `--text` with a voice. The footage
 becomes an asset. Ask the user whether the person may be animated and record the answer
 with `montago avatar update Oliver --likeness ...`; never assume it. `montago provider list`

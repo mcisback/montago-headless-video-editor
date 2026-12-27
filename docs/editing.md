@@ -60,7 +60,7 @@ belongs to a clip if its middle does.
 move them, so add them after the cut is final. A track is burned in, embedded or off.
 
 **Loudness.** `audio_normalize` measures the whole mix at render time, applies
-one constant gain and limits sample peaks.
+one constant gain and limits true peaks. `audio_limit` only limits.
 
 **Transactions** apply all operations or none, as a single undo step. Give clips
 your own `id` to refer to them later in the same transaction.
